@@ -1,13 +1,25 @@
 import { Router } from 'express';
 import multer from 'multer';
+import rateLimit from 'express-rate-limit';
 import auth from '../middleware/auth.js';
 import { crawlDomain, crawlDomains } from '../services/crawler.js';
+import { crawlDomainStealth } from '../services/stealthCrawler.js';
 import { parseCSV } from '../utils/csv.js';
 import Contact from '../models/Contact.js';
 import planLimits from '../middleware/planLimits.js';
 import { PLAN_LIMITS } from '../middleware/planLimits.js';
 
 const router = Router();
+
+// Rate limiter for public searches (Free Tools / Public visitors)
+const publicSearchLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 30, // 30 free searches per 15 min per IP
+    message: { error: 'Free search limit reached (30 queries / 15 min). Please wait or sign up for a free account for higher volume!' },
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+
 // BUG FIX [BUG-7]: Add file type validation for CSV uploads
 const upload = multer({ 
   storage: multer.memoryStorage(), 
@@ -22,7 +34,37 @@ const upload = multer({
   }
 });
 
-// Search single domain
+// Public single domain search (No login required, rate-limited for Free Tools)
+router.post('/public-search', publicSearchLimiter, async (req, res) => {
+    try {
+        const { domain, advanced } = req.body;
+        if (!domain || typeof domain !== 'string' || !domain.trim()) {
+            return res.status(400).json({ error: 'Domain or website URL is required' });
+        }
+
+        let result;
+        if (advanced) {
+            result = await crawlDomainStealth(domain.trim());
+            if (result.all_emails_flat && result.all_emails_flat.length > 0 && (!result.emails || !Object.keys(result.emails).length)) {
+                result.emails = {
+                    contact: [],
+                    editorial: [],
+                    advertising: [],
+                    support: [],
+                    other: result.all_emails_flat
+                };
+            }
+        } else {
+            result = await crawlDomain(domain.trim());
+        }
+
+        res.json({ result });
+    } catch (error) {
+        res.status(500).json({ error: 'Search failed. Please verify the domain and try again.' });
+    }
+});
+
+// Search single domain (authenticated dashboard user)
 router.post('/search', auth, async (req, res) => {
     try {
         const { domain } = req.body;

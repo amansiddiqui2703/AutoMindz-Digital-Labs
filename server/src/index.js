@@ -352,6 +352,19 @@ app.all(['/llms.txt', '/llms.txt/'], (req, res) => {
   res.status(404).type('text/plain').send('Not Found');
 });
 
+// Plain Text Sitemap Endpoint (URL list for crawlers supporting text sitemaps)
+app.all(['/sitemap.txt', '/sitemap.txt/', '/urllist.txt'], (req, res) => {
+  const content = getSeoFileContent('sitemap.txt');
+  if (content) {
+    return res.status(200)
+      .setHeader('Content-Type', 'text/plain; charset=UTF-8')
+      .setHeader('Cache-Control', 'public, max-age=3600')
+      .setHeader('X-Robots-Tag', 'all')
+      .send(content);
+  }
+  res.status(404).type('text/plain').send('Text Sitemap Not Found');
+});
+
 // Server-Side 301 Permanent Redirects for legacy routes to canonical /blog/ URLs
 const LEGACY_CANONICAL_REDIRECTS = {
   '/how-to-find-business-emails-from-website': '/blog/how-to-find-business-emails-from-website',
@@ -369,6 +382,9 @@ const LEGACY_CANONICAL_REDIRECTS = {
   '/guest-posting-and-content-writing-firms': '/blog/guest-posting-and-content-writing-firms',
   '/blog/top-guest-posting-content-writing-firms': '/blog/guest-posting-and-content-writing-firms',
   '/blog/guest-posting-content-writing-firms-west-virginia': '/blog/guest-posting-and-content-writing-firms',
+  '/free-email-finder': '/free-tools/email-finder',
+  '/tools/free-email-finder': '/free-tools/email-finder',
+  '/email-finder': '/free-tools/email-finder',
 };
 
 for (const [legacyPath, targetPath] of Object.entries(LEGACY_CANONICAL_REDIRECTS)) {

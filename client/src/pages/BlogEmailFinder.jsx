@@ -122,8 +122,16 @@ export default function BlogEmailFinder() {
                 The fastest way to extract emails from target accounts is by deploying an automated web crawler that parses HTML headers, <code>mailto:</code> tags, footers, and schema markup across subpages.
             </p>
             <p>
-                Rather than manually clicking through 20 different pages, you can use the <Link to="/email-finder" className="text-blue-600 font-bold hover:underline">AutoMindz free AI Contact Finder tool</Link>. The system automatically inspects:
+                Rather than manually clicking through 20 different pages, you can use our <Link to="/free-tools/email-finder" className="text-blue-600 font-bold hover:underline">Free B2B Email Finder Tool</Link>. The autonomous engine crawls any target domain in real-time, decrypts protected email addresses, and extracts verified contacts with zero cost.
             </p>
+            <div className="my-4 not-prose">
+                <Link
+                    to="/free-tools/email-finder"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-sm transition-colors"
+                >
+                    <Search className="w-3.5 h-3.5" /> Launch Free B2B Email Finder Online <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+            </div>
             <div className="bg-slate-50 rounded-2xl p-6 my-6 border border-slate-200 not-prose">
                 <h4 className="font-bold text-slate-950 mb-3 text-base">What the AutoMindz Contact Finder Analyzes:</h4>
                 <ul className="space-y-3 m-0 list-none pl-0 text-sm text-slate-700">

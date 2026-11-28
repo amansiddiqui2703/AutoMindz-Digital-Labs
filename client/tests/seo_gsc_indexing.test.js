@@ -149,5 +149,36 @@ describe('GSC Indexing & Technical SEO Complete Audit Suite', () => {
       );
     }
   });
+
+  it('Free Tools and Free B2B Email Finder are registered, indexed in sitemaps, and linked internally', () => {
+    // 1. Files exist
+    const freeToolsPath = path.join(rootDir, 'client', 'src', 'pages', 'FreeTools.jsx');
+    const freeFinderPath = path.join(rootDir, 'client', 'src', 'pages', 'FreeEmailFinder.jsx');
+    assert.ok(fs.existsSync(freeToolsPath), 'FreeTools.jsx must exist');
+    assert.ok(fs.existsSync(freeFinderPath), 'FreeEmailFinder.jsx must exist');
+
+    const finderContent = fs.readFileSync(freeFinderPath, 'utf-8');
+    assert.ok(finderContent.includes('SoftwareApplication'), 'FreeEmailFinder must declare SoftwareApplication schema');
+    assert.ok(finderContent.includes('FAQPage'), 'FreeEmailFinder must declare FAQPage schema');
+    assert.ok(finderContent.includes('/finder/public-search'), 'FreeEmailFinder must call public search endpoint');
+
+    // 2. Sitemaps include URLs
+    const sitemapXml = fs.readFileSync(path.join(rootDir, 'client', 'public', 'sitemap.xml'), 'utf-8');
+    assert.ok(sitemapXml.includes('<loc>https://automindzdigitallabs.online/free-tools</loc>'), 'sitemap.xml must include /free-tools');
+    assert.ok(sitemapXml.includes('<loc>https://automindzdigitallabs.online/free-tools/email-finder</loc>'), 'sitemap.xml must include /free-tools/email-finder');
+
+    const sitemapTxt = fs.readFileSync(path.join(rootDir, 'client', 'public', 'sitemap.txt'), 'utf-8');
+    assert.ok(sitemapTxt.includes('https://automindzdigitallabs.online/free-tools/email-finder'), 'sitemap.txt must include /free-tools/email-finder');
+
+    // 3. App.jsx registers routes
+    const appContent = fs.readFileSync(path.join(rootDir, 'client', 'src', 'App.jsx'), 'utf-8');
+    assert.ok(appContent.includes('/free-tools'), 'App.jsx must register /free-tools');
+    assert.ok(appContent.includes('/free-tools/email-finder'), 'App.jsx must register /free-tools/email-finder');
+
+    // 4. Landing.jsx links to Free Tools
+    const landingContent = fs.readFileSync(path.join(rootDir, 'client', 'src', 'pages', 'Landing.jsx'), 'utf-8');
+    assert.ok(landingContent.includes('/free-tools'), 'Landing.jsx must link to /free-tools');
+    assert.ok(landingContent.includes('/free-tools/email-finder'), 'Landing.jsx must link to /free-tools/email-finder');
+  });
 });
 

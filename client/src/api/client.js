@@ -45,10 +45,10 @@ api.interceptors.response.use(
         // Only attempt refresh for 401 errors on non-auth endpoints
         if (error.response?.status === 401 && !originalRequest._retry) {
             const url = originalRequest?.url || '';
-            const isAuthEndpoint = url.includes('/auth/login') || url.includes('/auth/register') || url.includes('/auth/refresh');
-            const isAuthPage = window.location.pathname.includes('/login') || window.location.pathname.includes('/register');
+            const isAuthEndpoint = url.includes('/auth/login') || url.includes('/auth/register') || url.includes('/auth/refresh') || url.includes('/public') || url.includes('/public-search');
+            const isAuthPage = window.location.pathname.includes('/login') || window.location.pathname.includes('/register') || window.location.pathname.includes('/free-tools');
 
-            // Don't intercept auth endpoint 401s (e.g., wrong password)
+            // Don't intercept auth endpoint 401s (e.g., wrong password or public tools)
             if (isAuthEndpoint) {
                 return Promise.reject(error);
             }

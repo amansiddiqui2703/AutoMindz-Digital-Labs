@@ -265,6 +265,57 @@ export const PRERENDER_PAGES = {
         </section>
       </article>
     `
+  },
+  '/free-tools': {
+    title: 'Free B2B Outreach & Lead Generation Tools | AutoMindz',
+    description: 'Explore free B2B growth and cold outreach tools by AutoMindz. Extract verified business emails from websites, audit email deliverability, and scale sales pipeline.',
+    canonical: 'https://automindzdigitallabs.online/free-tools',
+    prerenderHtml: `
+      <main style="max-width: 1100px; margin: 0 auto; padding: 2rem 1rem;">
+        <header>
+          <h1>Free B2B Outreach & Lead Generation Tools</h1>
+          <p>Discover verified decision-maker emails, audit cold email deliverability, and optimize conversion rates. Free forever with zero sign-in required.</p>
+        </header>
+        <section>
+          <h2>Available Free Outbound Tools</h2>
+          <ul>
+            <li><a href="/free-tools/email-finder"><strong>Free B2B Email Finder:</strong> Autonomous web crawler to extract verified corporate emails, phone numbers, and social handles directly from company websites.</a></li>
+            <li><a href="/blog/how-to-write-cold-emails-that-get-replies"><strong>AI Cold Email Subject Line Scorer:</strong> Analyze subject lines against 250+ spam triggers and psychological curiosity frameworks.</a></li>
+            <li><a href="/blog/cold-email-deliverability-checklist"><strong>Email Deliverability & DNS Auditor:</strong> Step-by-step SPF, DKIM, DMARC, and custom tracking domain configuration checklist.</a></li>
+          </ul>
+        </section>
+      </main>
+    `
+  },
+  '/free-tools/email-finder': {
+    title: 'Free B2B Email Finder — Extract Business Emails from Websites | AutoMindz',
+    description: 'Free B2B Email Finder by AutoMindz. Extract verified business emails, direct contact details, phone numbers, and social profiles directly from any website in seconds.',
+    canonical: 'https://automindzdigitallabs.online/free-tools/email-finder',
+    prerenderHtml: `
+      <main style="max-width: 1100px; margin: 0 auto; padding: 2rem 1rem;">
+        <header>
+          <h1>Free B2B Email Finder — Extract Verified Emails from Any Website</h1>
+          <p>Enter any company domain or website URL to extract verified business emails, phone numbers, and social profiles in seconds without paying for expensive credits or stale databases.</p>
+        </header>
+        <section>
+          <h2>How Autonomous Website Crawling Works</h2>
+          <p>Our autonomous web crawling engine navigates key discovery paths including /contact, /about, /team, and /editorial. It decrypts Cloudflare XOR email tokens and extracts verified corporate contacts directly published by the company.</p>
+        </section>
+        <section>
+          <h2>Live Website Scraping vs. Stale Databases</h2>
+          <p>Static B2B databases suffer 30%+ annual decay as employees change jobs. Live website crawling guarantees fresh, working contact details with less than 1.5% bounce rates.</p>
+        </section>
+        <section>
+          <h2>Frequently Asked Questions</h2>
+          <dl>
+            <dt>How does the Free B2B Email Finder work?</dt>
+            <dd>Our crawler inspects published contact pages, team directories, and legal disclosures on the target domain, decrypting protected mailto links in real-time.</dd>
+            <dt>Is this email finder completely free?</dt>
+            <dd>Yes, our online public email finder is 100% free with no credit card or account registration required.</dd>
+          </dl>
+        </section>
+      </main>
+    `
   }
 };
 

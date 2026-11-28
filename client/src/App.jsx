@@ -61,6 +61,8 @@ const BlogAiOutreachCompleteGuide = lazy(() => import('./pages/BlogAiOutreachCom
 const BlogDeliverabilityChecklist = lazy(() => import('./pages/BlogDeliverabilityChecklist'));
 const BlogBestColdEmailToolsStartups = lazy(() => import('./pages/BlogBestColdEmailToolsStartups'));
 const BlogColdEmailVsLinkedin = lazy(() => import('./pages/BlogColdEmailVsLinkedin'));
+const FreeTools = lazy(() => import('./pages/FreeTools'));
+const FreeEmailFinder = lazy(() => import('./pages/FreeEmailFinder'));
 
 // Loading spinner for lazy-loaded routes
 function PageLoader() {
@@ -156,6 +158,13 @@ export default function App() {
 
               <Route path="/blog/cold-email-vs-linkedin-outreach" element={<BlogColdEmailVsLinkedin />} />
               <Route path="/cold-email-vs-linkedin-outreach" element={<Navigate to="/blog/cold-email-vs-linkedin-outreach" replace />} />
+
+              {/* Free Public B2B Lead Generation & Outreach Tools */}
+              <Route path="/free-tools" element={<FreeTools />} />
+              <Route path="/free-tools/email-finder" element={<FreeEmailFinder />} />
+              <Route path="/free-tools/b2b-email-finder" element={<Navigate to="/free-tools/email-finder" replace />} />
+              <Route path="/free-email-finder" element={<Navigate to="/free-tools/email-finder" replace />} />
+              <Route path="/tools/free-email-finder" element={<Navigate to="/free-tools/email-finder" replace />} />
               <Route element={<AppLayout />}>
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/pipeline" element={<Pipeline />} />

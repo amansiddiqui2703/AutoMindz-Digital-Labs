@@ -29,6 +29,7 @@ export default function BlogIndex() {
             </Link>
             <div className="flex items-center gap-4">
                 <Link to="/" className="text-sm font-medium text-slate-600 hover:text-blue-600 transition-colors">Home</Link>
+                <Link to="/free-tools" className="text-sm font-medium text-blue-600 hover:text-blue-700 transition-colors">Free Tools</Link>
                 <Link to="/register" className="text-xs font-bold px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-colors">
                     Start Free
                 </Link>

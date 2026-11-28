@@ -248,6 +248,7 @@ export default function Landing() {
                         <a href="#cockpit" className="hover:text-blue-600 transition-colors">Cockpit</a>
                         <a href="#comparison" className="hover:text-blue-600 transition-colors">Benchmarks</a>
                         <a href="#pricing" className="hover:text-blue-600 transition-colors">Pricing</a>
+                        <Link to="/free-tools" className="hover:text-blue-600 transition-colors font-medium">Free Tools</Link>
                         <Link to="/blog" className="hover:text-blue-600 transition-colors">Blog</Link>
                         <Link to="/blog/top-link-building-agencies" className="text-blue-600 hover:text-blue-700 font-semibold flex items-center gap-1">
                             Top Agencies 2027
@@ -991,8 +992,18 @@ export default function Landing() {
 
                         {/* Col 4: Platform & Legal */}
                         <div>
-                            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 mb-3">Platform & Legal</h4>
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 mb-3">Free Tools & Platform</h4>
                             <ul className="space-y-2 text-xs text-slate-600">
+                                <li>
+                                    <Link to="/free-tools/email-finder" className="text-blue-600 hover:text-blue-700 font-semibold transition-colors">
+                                        Free B2B Email Finder
+                                    </Link>
+                                </li>
+                                <li>
+                                    <Link to="/free-tools" className="hover:text-blue-600 transition-colors">
+                                        Free Growth Tools Hub
+                                    </Link>
+                                </li>
                                 <li>
                                     <Link to="/blog" className="hover:text-blue-600 transition-colors font-medium">
                                         Knowledge Base & Blog Hub
