@@ -296,47 +296,60 @@ app.get(['/health', '/api/v1/health', '/ping'], async (req, res) => {
   res.status(isHealthy ? 200 : 503).json(checks);
 });
 
-// Sentry error handler should be established before other error handlers
-Sentry.setupExpressErrorHandler(app);
+// Dedicated SEO and Search Engine Discovery Endpoints (Top-level, direct 200, no redirect)
+const getSeoFileContent = (fileName) => {
+  const candidatePaths = [
+    resolve(__dirname, '../../client/dist', fileName),
+    resolve(__dirname, '../../client/public', fileName),
+    resolve(process.cwd(), 'client/dist', fileName),
+    resolve(process.cwd(), 'client/public', fileName),
+    resolve(process.cwd(), '../client/dist', fileName),
+    resolve(process.cwd(), '../client/public', fileName),
+  ];
 
-// Global Error Handler
-app.use(errorHandler);
-
-// Dedicated SEO and Search Engine Discovery Endpoints
-app.get('/robots.txt', (req, res) => {
-  const robotsDist = resolve(__dirname, '../../client/dist/robots.txt');
-  const robotsPublic = resolve(__dirname, '../../client/public/robots.txt');
-  const fileToServe = fs.existsSync(robotsDist) ? robotsDist : robotsPublic;
-  if (fs.existsSync(fileToServe)) {
-    res.setHeader('Content-Type', 'text/plain; charset=UTF-8');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
-    return res.sendFile(fileToServe);
+  for (const candidate of candidatePaths) {
+    if (fs.existsSync(candidate)) {
+      try {
+        return fs.readFileSync(candidate, 'utf-8');
+      } catch (e) {
+        // Continue to next candidate
+      }
+    }
   }
-  res.status(200).type('text/plain').send('User-agent: *\nAllow: /\nSitemap: https://automindzdigitallabs.online/sitemap.xml\n');
+  return null;
+};
+
+app.all(['/robots.txt', '/robots.txt/'], (req, res) => {
+  const content = getSeoFileContent('robots.txt');
+  res.status(200)
+    .setHeader('Content-Type', 'text/plain; charset=UTF-8')
+    .setHeader('Cache-Control', 'public, max-age=3600')
+    .setHeader('X-Robots-Tag', 'all')
+    .send(content || 'User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api\nDisallow: /dashboard\n\nSitemap: https://automindzdigitallabs.online/sitemap.xml\n');
 });
 
-app.get('/sitemap.xml', (req, res) => {
-  const sitemapDist = resolve(__dirname, '../../client/dist/sitemap.xml');
-  const sitemapPublic = resolve(__dirname, '../../client/public/sitemap.xml');
-  const fileToServe = fs.existsSync(sitemapDist) ? sitemapDist : sitemapPublic;
-  if (fs.existsSync(fileToServe)) {
-    res.setHeader('Content-Type', 'application/xml; charset=UTF-8');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
-    return res.sendFile(fileToServe);
+app.all(['/sitemap.xml', '/sitemap.xml/'], (req, res) => {
+  const content = getSeoFileContent('sitemap.xml');
+  if (content) {
+    return res.status(200)
+      .setHeader('Content-Type', 'application/xml; charset=UTF-8')
+      .setHeader('Cache-Control', 'public, max-age=3600')
+      .setHeader('X-Robots-Tag', 'all')
+      .send(content);
   }
-  res.status(404).send('Not Found');
+  res.status(404).type('text/plain').send('Sitemap Not Found');
 });
 
-app.get('/llms.txt', (req, res) => {
-  const llmsDist = resolve(__dirname, '../../client/dist/llms.txt');
-  const llmsPublic = resolve(__dirname, '../../client/public/llms.txt');
-  const fileToServe = fs.existsSync(llmsDist) ? llmsDist : llmsPublic;
-  if (fs.existsSync(fileToServe)) {
-    res.setHeader('Content-Type', 'text/plain; charset=UTF-8');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
-    return res.sendFile(fileToServe);
+app.all(['/llms.txt', '/llms.txt/'], (req, res) => {
+  const content = getSeoFileContent('llms.txt');
+  if (content) {
+    return res.status(200)
+      .setHeader('Content-Type', 'text/plain; charset=UTF-8')
+      .setHeader('Cache-Control', 'public, max-age=3600')
+      .setHeader('X-Robots-Tag', 'all')
+      .send(content);
   }
-  res.status(404).send('Not Found');
+  res.status(404).type('text/plain').send('Not Found');
 });
 
 // Server-Side 301 Permanent Redirects for legacy routes to canonical /blog/ URLs
@@ -385,6 +398,18 @@ if (fs.existsSync(distPath)) {
     }
   }));
   app.get('*', (req, res) => {
+    // Explicitly exclude API routes and static SEO/discovery assets from SPA HTML fallback
+    if (
+      req.path === '/sitemap.xml' ||
+      req.path === '/robots.txt' ||
+      req.path === '/llms.txt' ||
+      req.path.startsWith('/api') ||
+      req.path.endsWith('.xml') ||
+      req.path.endsWith('.txt')
+    ) {
+      return res.status(404).type('text/plain').send('Not Found');
+    }
+
     if (!req.path.startsWith('/api')) {
       // no-cache for index.html so users always get the latest version
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -406,6 +431,12 @@ if (fs.existsSync(distPath)) {
     }
   });
 }
+
+// Sentry error handler should be established before other error handlers
+Sentry.setupExpressErrorHandler(app);
+
+// Global Error Handler
+app.use(errorHandler);
 
 const start = async () => {
   // HARDENING: Capture unhandled rejections in Sentry and prevent silent failures

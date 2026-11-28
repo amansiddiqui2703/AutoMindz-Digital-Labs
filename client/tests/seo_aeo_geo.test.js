@@ -18,8 +18,8 @@ describe('SEO, AEO & GEO Verification Suite', () => {
     const content = fs.readFileSync(robotsPath, 'utf-8');
     assert.ok(content.includes(`Sitemap: ${CANONICAL_DOMAIN}/sitemap.xml`), 'robots.txt must declare canonical sitemap URL');
     assert.ok(content.includes('Disallow: /dashboard'), 'robots.txt must disallow private dashboard');
-    assert.ok(content.includes('Disallow: /campaigns'), 'robots.txt must disallow private campaigns');
-    assert.ok(content.includes('Disallow: /api/'), 'robots.txt must disallow backend API routes');
+    assert.ok(content.includes('Disallow: /admin'), 'robots.txt must disallow private admin');
+    assert.ok(content.includes('Disallow: /api'), 'robots.txt must disallow backend API routes');
 
     // Verify AI crawler directives for GEO / AEO
     assert.ok(content.includes('User-agent: GPTBot'), 'robots.txt should support GPTBot');
