@@ -47,7 +47,7 @@ export default function BlogSolveDroughts() {
                 "headline": "How to Solve B2B Sales Droughts with Automated Cold Outreach",
                 "description": "Struggling with an empty pipeline? Learn how to solve B2B sales droughts by implementing an automated, high-volume cold email outreach system.",
                 "author": { "@type": "Organization", "name": "AutoMindz Digital Labs", "url": "https://automindzdigitallabs.online" },
-                "publisher": { "@type": "Organization", "name": "AutoMindz Digital Labs", "logo": { "@type": "ImageObject", "url": "https://automindzdigitallabs.online/logo192.png" } },
+                "publisher": { "@type": "Organization", "name": "AutoMindz Digital Labs", "logo": { "@type": "ImageObject", "url": "https://automindzdigitallabs.online/og-image.jpg" } },
                 "datePublished": "2026-02-15T08:00:00+00:00",
                 "dateModified": "2026-11-28T00:00:00+00:00",
                 "mainEntityOfPage": CANONICAL_URL,
@@ -154,7 +154,7 @@ export default function BlogSolveDroughts() {
                             <ul className="space-y-1.5 text-sm text-slate-600">
                                 <li>• <strong>Technographic Signals:</strong> Companies currently utilizing specific tech stacks (e.g., Shopify Plus, React, HubSpot, or Salesforce).</li>
                                 <li>• <strong>Trigger Events:</strong> Key leadership changes, recent funding announcements, or active hiring sprees on LinkedIn.</li>
-                                <li>• <strong>Verified Work Emails:</strong> Use built-in web crawlers like the <Link to="/finder" className="text-blue-600 font-semibold underline">AutoMindz B2B Email Finder</Link> to pinpoint the exact email addresses of VPs, Directors, and Founders.</li>
+                                <li>• <strong>Verified Work Emails:</strong> Use built-in web crawlers like the <Link to="/free-tools/email-finder" className="text-blue-600 font-semibold underline">AutoMindz B2B Email Finder</Link> to pinpoint the exact email addresses of VPs, Directors, and Founders.</li>
                             </ul>
                         </div>
 
@@ -186,7 +186,7 @@ export default function BlogSolveDroughts() {
                                 4. Automated Follow-Up Sequences with Conditional Branching
                             </h3>
                             <p className="text-slate-600 text-base leading-relaxed">
-                                Over 70% of closed deals originate from the second, third, or fourth touchpoint. Cold prospects are busy; an unreplied first email rarely indicates a hard 'no'. Use the <Link to="/campaigns" className="text-blue-600 font-semibold underline">AutoMindz Sequence Builder</Link> to automatically schedule threaded follow-ups spaced 3 to 4 days apart that instantly halt the moment a prospect replies.
+                                Over 70% of closed deals originate from the second, third, or fourth touchpoint. Cold prospects are busy; an unreplied first email rarely indicates a hard 'no'. Use the <Link to="/register" className="text-blue-600 font-semibold underline">AutoMindz Sequence Builder</Link> to automatically schedule threaded follow-ups spaced 3 to 4 days apart that instantly halt the moment a prospect replies.
                             </p>
                         </div>
                     </div>

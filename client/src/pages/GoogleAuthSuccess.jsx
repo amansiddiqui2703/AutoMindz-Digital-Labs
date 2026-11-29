@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Zap } from 'lucide-react';
 import api from '../api/client';
+import SEO from '../components/SEO.jsx';
 
 /**
  * This page handles the redirect from Google OAuth.
@@ -51,6 +52,7 @@ export default function GoogleAuthSuccess() {
     if (error) {
         return (
             <div className="min-h-screen flex items-center justify-center bg-surface-50 dark:bg-surface-950">
+                <SEO title="Sign In | AutoMindz" description="Completing Google authentication for AutoMindz." noIndex={true} />
                 <div className="text-center max-w-md mx-auto p-6">
                     <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-red-100 dark:bg-red-900/30 flex items-center justify-center">
                         <Zap className="w-8 h-8 text-red-500" />
@@ -70,6 +72,7 @@ export default function GoogleAuthSuccess() {
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-surface-50 dark:bg-surface-950">
+            <SEO title="Sign In | AutoMindz" description="Completing Google authentication for AutoMindz." noIndex={true} />
             <div className="text-center animate-in">
                 <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-primary-500 to-accent-500 flex items-center justify-center">
                     <Zap className="w-8 h-8 text-white" />

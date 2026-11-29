@@ -58,7 +58,7 @@ export default function BlogWriteColdEmailsReplies() {
                     'name': 'AutoMindz Digital Labs',
                     'logo': {
                         '@type': 'ImageObject',
-                        'url': 'https://automindzdigitallabs.online/logo.png'
+                        'url': 'https://automindzdigitallabs.online/og-image.jpg'
                     }
                 },
                 'mainEntityOfPage': CANONICAL_URL

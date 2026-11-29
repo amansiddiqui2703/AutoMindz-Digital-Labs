@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api/client';
 import { Zap, Mail, AlertCircle, CheckCircle2 } from 'lucide-react';
+import SEO from '../components/SEO.jsx';
 
 export default function ForgotPassword() {
     const [email, setEmail] = useState('');
@@ -24,6 +25,7 @@ export default function ForgotPassword() {
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-surface-50 dark:bg-surface-950 px-4">
+            <SEO title="Forgot Password | AutoMindz" description="Reset your AutoMindz account password." noIndex={true} />
             <div className="w-full max-w-md animate-in">
                 <div className="flex items-center gap-3 mb-8 justify-center">
                     <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary-500 to-accent-500 flex items-center justify-center">

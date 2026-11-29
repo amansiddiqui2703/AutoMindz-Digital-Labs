@@ -235,6 +235,7 @@ export default function TermsAndConditions() {
                 title="Terms and Conditions"
                 description="Read the AutoMindz Terms and Conditions to understand the rules and guidelines for using our email outreach platform."
                 url="https://automindzdigitallabs.online/terms"
+                canonical="https://automindzdigitallabs.online/terms"
             />
             <style>{`
         * { margin: 0; padding: 0; box-sizing: border-box; }

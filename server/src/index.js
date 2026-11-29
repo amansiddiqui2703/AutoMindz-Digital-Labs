@@ -48,7 +48,14 @@ import activityRoutes from './routes/activity.js';
 import inboxRoutes from './routes/inbox.js';
 import seoRoutes from './routes/seo.js';
 import sequenceRoutes from './routes/sequences.js';
-import { injectPrerenderHtml } from './seoPrerender.js';
+import {
+  PRERENDER_PAGES,
+  normalizeRoutePath,
+  isPrivateOrAuthRoute,
+  injectPrerenderHtml,
+  injectNoIndexHtml,
+  injectNotFoundHtml,
+} from './seoPrerender.js';
 import { handleRazorpayWebhook } from './services/razorpayWebhook.js';
 import { handleResendWebhook } from './services/webhookHandler.js';
 import sse from './services/sse.js';
@@ -325,7 +332,7 @@ app.all(['/robots.txt', '/robots.txt/'], (req, res) => {
     .setHeader('Content-Type', 'text/plain; charset=UTF-8')
     .setHeader('Cache-Control', 'public, max-age=3600')
     .setHeader('X-Robots-Tag', 'all')
-    .send(content || 'User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api\nDisallow: /dashboard\n\nSitemap: https://automindzdigitallabs.online/sitemap.xml\n');
+    .send(content || 'User-agent: Googlebot\nAllow: /\nDisallow: /api/\nDisallow: /dashboard\nDisallow: /admin\n\nUser-agent: Googlebot-Image\nAllow: /\n\nUser-agent: Googlebot-News\nAllow: /\n\nUser-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /dashboard\nDisallow: /admin\n\nSitemap: https://automindzdigitallabs.online/sitemap.xml\n');
 });
 
 app.all(['/sitemap.xml', '/sitemap.xml/'], (req, res) => {
@@ -382,16 +389,36 @@ const LEGACY_CANONICAL_REDIRECTS = {
   '/guest-posting-and-content-writing-firms': '/blog/guest-posting-and-content-writing-firms',
   '/blog/top-guest-posting-content-writing-firms': '/blog/guest-posting-and-content-writing-firms',
   '/blog/guest-posting-content-writing-firms-west-virginia': '/blog/guest-posting-and-content-writing-firms',
+  '/free-tools/b2b-email-finder': '/free-tools/email-finder',
   '/free-email-finder': '/free-tools/email-finder',
   '/tools/free-email-finder': '/free-tools/email-finder',
   '/email-finder': '/free-tools/email-finder',
 };
 
-for (const [legacyPath, targetPath] of Object.entries(LEGACY_CANONICAL_REDIRECTS)) {
-  app.get(legacyPath, (req, res) => {
-    res.redirect(301, targetPath);
-  });
-}
+// Canonicalize legacy routes and trailing slashes in a single 301 hop (prevents /blog -> /blog/ redirect loops)
+app.get('*', (req, res, next) => {
+  if (
+    req.path.startsWith('/api') ||
+    req.path.startsWith('/t/') ||
+    req.path.startsWith('/uploads/') ||
+    req.path.startsWith('/assets/')
+  ) {
+    return next();
+  }
+
+  const normalizedPath = normalizeRoutePath(req.path);
+  const querySuffix = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+
+  if (LEGACY_CANONICAL_REDIRECTS[normalizedPath]) {
+    return res.redirect(301, LEGACY_CANONICAL_REDIRECTS[normalizedPath] + querySuffix);
+  }
+
+  if (req.path.length > 1 && req.path.endsWith('/')) {
+    return res.redirect(301, normalizedPath + querySuffix);
+  }
+
+  next();
+});
 
 // Serve frontend in production
 const distPath = resolve(__dirname, '../../client/dist');
@@ -401,8 +428,10 @@ if (fs.existsSync(distPath)) {
     maxAge: '1y',
     immutable: true,
   }));
-  // Long-term cache for images/fonts in root dist, no-cache for HTML
+  // Serve static files without directory auto-index or trailing-slash directory redirects (critical for / and /blog)
   app.use(express.static(distPath, {
+    index: false,
+    redirect: false,
     maxAge: '7d',
     etag: true,
     setHeaders: (res, filePath) => {
@@ -414,37 +443,45 @@ if (fs.existsSync(distPath)) {
     }
   }));
   app.get('*', (req, res) => {
-    // Explicitly exclude API routes and static SEO/discovery assets from SPA HTML fallback
+    // Return true 404 for missing static assets and API/discovery paths
     if (
       req.path === '/sitemap.xml' ||
       req.path === '/robots.txt' ||
       req.path === '/llms.txt' ||
       req.path.startsWith('/api') ||
-      req.path.endsWith('.xml') ||
-      req.path.endsWith('.txt')
+      /\.(xml|txt|png|jpe?g|gif|webp|svg|ico|css|js|mjs|map|json|woff2?|ttf|eot|pdf)$/i.test(req.path)
     ) {
-      return res.status(404).type('text/plain').send('Not Found');
+      return res.status(404).setHeader('X-Robots-Tag', 'noindex, nofollow').type('text/plain').send('Not Found');
     }
 
-    if (!req.path.startsWith('/api')) {
-      // no-cache for index.html so users always get the latest version
-      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-      const indexPath = resolve(distPath, 'index.html');
-      const fallbackIndex = resolve(__dirname, '../../client/index.html');
-      const fileToRead = fs.existsSync(indexPath) ? indexPath : fallbackIndex;
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    const indexPath = resolve(distPath, 'index.html');
+    const fallbackIndex = resolve(__dirname, '../../client/index.html');
+    const fileToRead = fs.existsSync(indexPath) ? indexPath : fallbackIndex;
 
-      if (fs.existsSync(fileToRead)) {
-        try {
-          const rawHtml = fs.readFileSync(fileToRead, 'utf-8');
-          const finalHtml = injectPrerenderHtml(rawHtml, req.path);
-          res.setHeader('Content-Type', 'text/html; charset=UTF-8');
-          return res.status(200).send(finalHtml);
-        } catch (e) {
-          return res.sendFile(fileToRead);
+    if (fs.existsSync(fileToRead)) {
+      const routePath = normalizeRoutePath(req.path);
+      try {
+        const rawHtml = fs.readFileSync(fileToRead, 'utf-8');
+        res.setHeader('Content-Type', 'text/html; charset=UTF-8');
+
+        if (PRERENDER_PAGES[routePath]) {
+          res.setHeader('X-Robots-Tag', 'index, follow');
+          return res.status(200).send(injectPrerenderHtml(rawHtml, routePath));
         }
+
+        if (isPrivateOrAuthRoute(routePath)) {
+          res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+          return res.status(200).send(injectNoIndexHtml(rawHtml, routePath));
+        }
+
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        return res.status(404).send(injectNotFoundHtml(rawHtml, routePath));
+      } catch (e) {
+        return res.sendFile(fileToRead);
       }
-      res.status(404).send('Not Found');
     }
+    res.status(404).send('Not Found');
   });
 }
 

@@ -47,7 +47,7 @@ export default function BlogDeliverability() {
                 "headline": "12 Deliverability Hacks to Bypass Gmail's Spam Filters in 2026",
                 "description": "Stop landing in the spam folder. Learn the 12 proven deliverability hacks that experts use to reach the primary inbox in 2026.",
                 "author": { "@type": "Organization", "name": "AutoMindz Digital Labs", "url": "https://automindzdigitallabs.online" },
-                "publisher": { "@type": "Organization", "name": "AutoMindz Digital Labs", "logo": { "@type": "ImageObject", "url": "https://automindzdigitallabs.online/logo192.png" } },
+                "publisher": { "@type": "Organization", "name": "AutoMindz Digital Labs", "logo": { "@type": "ImageObject", "url": "https://automindzdigitallabs.online/og-image.jpg" } },
                 "datePublished": "2026-03-01T08:00:00+00:00",
                 "dateModified": "2026-11-28T00:00:00+00:00",
                 "mainEntityOfPage": CANONICAL_URL,

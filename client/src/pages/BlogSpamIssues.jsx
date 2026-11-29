@@ -47,7 +47,7 @@ export default function BlogSpamIssues() {
                 "headline": "Escaping the Spam Folder: The Technical Guide to Email Reputation & Primary Inbox Placement",
                 "description": "Is your company's email landing in the spam folder? Learn how to diagnose ISP spam penalties, fix DNS authentication, and restore sender reputation.",
                 "author": { "@type": "Organization", "name": "AutoMindz Digital Labs", "url": "https://automindzdigitallabs.online" },
-                "publisher": { "@type": "Organization", "name": "AutoMindz Digital Labs", "logo": { "@type": "ImageObject", "url": "https://automindzdigitallabs.online/logo192.png" } },
+                "publisher": { "@type": "Organization", "name": "AutoMindz Digital Labs", "logo": { "@type": "ImageObject", "url": "https://automindzdigitallabs.online/og-image.jpg" } },
                 "datePublished": "2026-02-20T08:00:00+00:00",
                 "dateModified": "2026-11-28T00:00:00+00:00",
                 "mainEntityOfPage": CANONICAL_URL,
@@ -216,7 +216,7 @@ export default function BlogSpamIssues() {
                         <li>• Limit each mailbox to 30–40 emails per day with randomized intervals.</li>
                     </ul>
                     <p>
-                        Using <Link to="/accounts" className="text-blue-600 font-semibold underline">AutoMindz's multi-inbox management</Link>, you can orchestrate this horizontal architecture seamlessly from a single unified dashboard without paying expensive per-seat software taxes.
+                        Using <Link to="/blog/multi-inbox-cold-email-rotation" className="text-blue-600 font-semibold underline">AutoMindz's multi-inbox management</Link>, you can orchestrate this horizontal architecture seamlessly from a single unified dashboard without paying expensive per-seat software taxes.
                     </p>
 
                     <div className="bg-amber-50 border border-amber-200 rounded-xl p-6 my-6">

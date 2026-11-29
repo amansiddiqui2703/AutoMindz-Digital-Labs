@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import api from '../api/client';
 import { Zap, Lock, AlertCircle, CheckCircle2 } from 'lucide-react';
+import SEO from '../components/SEO.jsx';
 
 export default function ResetPassword() {
     const { token } = useParams();
@@ -28,6 +29,7 @@ export default function ResetPassword() {
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-surface-50 dark:bg-surface-950 px-4">
+            <SEO title="Reset Password | AutoMindz" description="Set a new password for your AutoMindz account." noIndex={true} />
             <div className="w-full max-w-md animate-in">
                 <div className="flex items-center gap-3 mb-8 justify-center">
                     <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary-500 to-accent-500 flex items-center justify-center">

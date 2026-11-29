@@ -180,5 +180,84 @@ describe('GSC Indexing & Technical SEO Complete Audit Suite', () => {
     assert.ok(landingContent.includes('/free-tools'), 'Landing.jsx must link to /free-tools');
     assert.ok(landingContent.includes('/free-tools/email-finder'), 'Landing.jsx must link to /free-tools/email-finder');
   });
+
+  it('Every sitemap.xml URL has unique title/description, self-referencing canonical, and prerender HTML in seoPrerender.js', async () => {
+    const sitemapXml = fs.readFileSync(path.join(rootDir, 'client', 'public', 'sitemap.xml'), 'utf-8');
+    const locs = [...sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
+    assert.ok(locs.length >= 22, `Expected at least 22 sitemap URLs, got ${locs.length}`);
+
+    const { PRERENDER_PAGES, injectPrerenderHtml, injectNoIndexHtml, injectNotFoundHtml, isPrivateOrAuthRoute } = await import('../../server/src/seoPrerender.js');
+    const rawIndexHtml = fs.readFileSync(path.join(rootDir, 'client', 'index.html'), 'utf-8');
+
+    const seenTitles = new Set();
+    const seenDescriptions = new Set();
+
+    for (const loc of locs) {
+      const routePath = new URL(loc).pathname;
+      const meta = PRERENDER_PAGES[routePath];
+      assert.ok(meta, `Missing PRERENDER_PAGES entry for sitemap URL ${loc}`);
+      assert.equal(meta.canonical, loc, `Canonical mismatch for ${routePath}`);
+      assert.ok(meta.title && meta.title.length > 10, `Title missing for ${routePath}`);
+      assert.ok(meta.description && meta.description.length > 40, `Description missing for ${routePath}`);
+      assert.ok(!seenTitles.has(meta.title), `Duplicate title detected: ${meta.title}`);
+      assert.ok(!seenDescriptions.has(meta.description), `Duplicate description detected: ${meta.description}`);
+      seenTitles.add(meta.title);
+      seenDescriptions.add(meta.description);
+
+      const rendered = injectPrerenderHtml(rawIndexHtml, routePath);
+      assert.ok(!/<div\s+id=["']root["']>\s*<\/div>/i.test(rendered), `Prerendered HTML must not leave #root empty for ${routePath}`);
+      assert.ok(rendered.includes(`<link rel="canonical" href="${loc}" />`), `Rendered HTML must have self-referencing canonical for ${routePath}`);
+      assert.ok(rendered.includes(`content="index, follow`), `Rendered HTML must keep index, follow for ${routePath}`);
+    }
+
+    // Verify noindex and 404 injection remove homepage canonical and inject noindex
+    for (const privRoute of ['/login', '/register', '/dashboard', '/admin', '/verify/abc']) {
+      assert.ok(isPrivateOrAuthRoute(privRoute), `${privRoute} must be detected as private/auth route`);
+      const noIndexHtml = injectNoIndexHtml(rawIndexHtml, privRoute);
+      assert.ok(noIndexHtml.includes('content="noindex, nofollow"'), `${privRoute} must include noindex, nofollow`);
+      assert.ok(!noIndexHtml.includes('rel="canonical"'), `${privRoute} must not declare canonical pointing to homepage`);
+    }
+
+    const notFoundHtml = injectNotFoundHtml(rawIndexHtml, '/nonexistent-xyz');
+    assert.ok(notFoundHtml.includes('content="noindex, nofollow"'), '404 HTML must include noindex, nofollow');
+    assert.ok(!notFoundHtml.includes('rel="canonical"'), '404 HTML must not declare canonical pointing to homepage');
+    assert.ok(notFoundHtml.includes('404'), '404 HTML must indicate 404 Page Not Found');
+  });
+
+  it('Public pages have zero missing local image references and zero links to auth-gated routes', () => {
+    const publicDir = path.join(rootDir, 'client', 'public');
+    const pagesDir = path.join(rootDir, 'client', 'src', 'pages');
+    const publicAssets = new Set();
+    const walk = (dir, base = '') => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const rel = `${base}/${entry.name}`;
+        if (entry.isDirectory()) walk(path.join(dir, entry.name), rel);
+        else publicAssets.add(rel);
+      }
+    };
+    walk(publicDir);
+
+    const filesToCheck = [
+      path.join(rootDir, 'client', 'index.html'),
+      ...fs.readdirSync(pagesDir)
+        .filter(f => f.startsWith('Blog') || f.startsWith('Free') || f === 'Landing.jsx' || f === 'PrivacyPolicy.jsx' || f === 'Terms.jsx')
+        .map(f => path.join(pagesDir, f))
+    ];
+
+    for (const filePath of filesToCheck) {
+      const content = fs.readFileSync(filePath, 'utf-8');
+      for (const m of content.matchAll(/(?:src|image)=["'](\/[^"']+)["']|"url":\s*["']https:\/\/automindzdigitallabs\.online(\/[^"']+)["']/g)) {
+        const asset = m[1] || m[2];
+        if (asset && /\.(png|jpe?g|svg|webp|ico)$/i.test(asset)) {
+          assert.ok(publicAssets.has(asset), `Missing public asset ${asset} referenced in ${path.basename(filePath)}`);
+        }
+      }
+      if (!filePath.endsWith('index.html')) {
+        for (const forbidden of ['to="/finder"', 'to="/accounts"', 'to="/campaigns"', 'to="/templates"', 'to="/email-finder"']) {
+          assert.ok(!content.includes(forbidden), `Public page ${path.basename(filePath)} must not link to ${forbidden}`);
+        }
+      }
+    }
+  });
 });
 

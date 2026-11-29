@@ -195,6 +195,7 @@ export default function PrivacyPolicy() {
                 title="Privacy Policy"
                 description="Learn how AutoMindz protects your personal data, handles Google OAuth credentials, and secures your email outreach campaigns."
                 url="https://automindzdigitallabs.online/privacy-policy"
+                canonical="https://automindzdigitallabs.online/privacy-policy"
             />
             {/* Google Font */}
             <style>{`

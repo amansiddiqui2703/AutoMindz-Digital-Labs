@@ -29,7 +29,7 @@ export default function BlogEmailFinder() {
                 "name": "AutoMindz Digital Labs",
                 "logo": {
                     "@type": "ImageObject",
-                    "url": "https://automindzdigitallabs.online/logo192.png"
+                    "url": "https://automindzdigitallabs.online/og-image.jpg"
                 }
             },
             "datePublished": "2026-10-19T10:00:00+05:30",

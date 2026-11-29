@@ -21,7 +21,7 @@ export default function BlogBrevoAlternative() {
       "url": "https://automindzdigitallabs.online",
       "logo": {
         "@type": "ImageObject",
-        "url": "https://automindzdigitallabs.online/logo.png"
+        "url": "https://automindzdigitallabs.online/og-image.jpg"
       }
     },
     "datePublished": "2026-10-29",
@@ -196,7 +196,7 @@ export default function BlogBrevoAlternative() {
           <div className="flex gap-6">
             <Link to="/" className="hover:text-blue-600 transition-colors">Home</Link>
             <Link to="/blog" className="hover:text-blue-600 transition-colors">Blog</Link>
-            <Link to="/email-finder" className="hover:text-blue-600 transition-colors">Email Finder</Link>
+            <Link to="/free-tools/email-finder" className="hover:text-blue-600 transition-colors">Email Finder</Link>
             <Link to="/register" className="hover:text-blue-600 transition-colors">Start Free</Link>
           </div>
         </div>

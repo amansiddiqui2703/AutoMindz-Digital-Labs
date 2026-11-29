@@ -20,7 +20,7 @@ export default function SEO({
     const canonicalUrl = targetUrl.startsWith('http') ? targetUrl : `${DEFAULT_DOMAIN}${targetUrl}`;
     const ogImage = image || `${DEFAULT_DOMAIN}/og-image.jpg`;
 
-    // Rich default Schema.org JSON-LD
+    // Rich default Schema.org JSON-LD (for indexable pages)
     const schemaOrg = schema || customSchema || {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
@@ -46,35 +46,39 @@ export default function SEO({
         <Helmet>
             <title>{fullTitle}</title>
             <meta name="description" content={description} />
-            {keywords && <meta name="keywords" content={keywords} />}
-            <link rel="canonical" href={canonicalUrl} />
+            {keywords && !noIndex && <meta name="keywords" content={keywords} />}
+            {!noIndex && <link rel="canonical" href={canonicalUrl} />}
             
             {/* Robots Directive */}
             <meta name="robots" content={noIndex ? "noindex, nofollow" : "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1"} />
 
-            {/* Open Graph / Facebook */}
-            <meta property="og:type" content={type} />
-            <meta property="og:site_name" content="AutoMindz Digital Labs" />
-            <meta property="og:locale" content="en_US" />
-            <meta property="og:url" content={canonicalUrl} />
-            <meta property="og:title" content={fullTitle} />
-            <meta property="og:description" content={description} />
-            <meta property="og:image" content={ogImage} />
-            <meta property="og:image:width" content="1200" />
-            <meta property="og:image:height" content="630" />
-            <meta property="og:image:alt" content={fullTitle} />
+            {!noIndex && (
+                <>
+                    {/* Open Graph / Facebook */}
+                    <meta property="og:type" content={type} />
+                    <meta property="og:site_name" content="AutoMindz Digital Labs" />
+                    <meta property="og:locale" content="en_US" />
+                    <meta property="og:url" content={canonicalUrl} />
+                    <meta property="og:title" content={fullTitle} />
+                    <meta property="og:description" content={description} />
+                    <meta property="og:image" content={ogImage} />
+                    <meta property="og:image:width" content="1200" />
+                    <meta property="og:image:height" content="630" />
+                    <meta property="og:image:alt" content={fullTitle} />
 
-            {/* Twitter Card */}
-            <meta name="twitter:card" content="summary_large_image" />
-            <meta name="twitter:url" content={canonicalUrl} />
-            <meta name="twitter:title" content={fullTitle} />
-            <meta name="twitter:description" content={description} />
-            <meta name="twitter:image" content={ogImage} />
+                    {/* Twitter Card */}
+                    <meta name="twitter:card" content="summary_large_image" />
+                    <meta name="twitter:url" content={canonicalUrl} />
+                    <meta name="twitter:title" content={fullTitle} />
+                    <meta name="twitter:description" content={description} />
+                    <meta name="twitter:image" content={ogImage} />
 
-            {/* Structured Data */}
-            <script type="application/ld+json">
-                {JSON.stringify(schemaOrg)}
-            </script>
+                    {/* Structured Data */}
+                    <script type="application/ld+json">
+                        {JSON.stringify(schemaOrg)}
+                    </script>
+                </>
+            )}
         </Helmet>
     );
 }

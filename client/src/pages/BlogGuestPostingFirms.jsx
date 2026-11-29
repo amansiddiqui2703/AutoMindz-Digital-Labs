@@ -234,7 +234,7 @@ export default function BlogGuestPostingFirms() {
                     'name': 'AutoMindz Digital Labs',
                     'logo': {
                         '@type': 'ImageObject',
-                        'url': 'https://automindzdigitallabs.online/logo.png'
+                        'url': 'https://automindzdigitallabs.online/og-image.jpg'
                     }
                 },
                 'mainEntityOfPage': CANONICAL_URL
@@ -272,6 +272,7 @@ export default function BlogGuestPostingFirms() {
                 title="Top 8 Firms Combining Guest Posting & Content Writing Excellence (2027)"
                 description="Comprehensive 2027 review of the top 8 guest posting and content writing agencies. Compare Domain Authority, content originality, zero-PBN standards, and outreach methodologies."
                 url={CANONICAL_URL}
+                canonical={CANONICAL_URL}
                 image="https://automindzdigitallabs.online/blog/guest-posting-content-writing-firms.svg"
                 keywords="guest posting and content writing firms, top guest posting services, best guest blogging agencies 2027, white hat link building, editorial backlink services"
                 customSchema={customSchema}
@@ -648,7 +649,7 @@ export default function BlogGuestPostingFirms() {
                     <div className="flex gap-6">
                         <Link to="/" className="hover:text-blue-600 transition-colors">Home</Link>
                         <Link to="/blog" className="hover:text-blue-600 transition-colors">Blog</Link>
-                        <Link to="/email-finder" className="hover:text-blue-600 transition-colors">Email Finder</Link>
+                        <Link to="/free-tools/email-finder" className="hover:text-blue-600 transition-colors">Email Finder</Link>
                         <Link to="/register" className="hover:text-blue-600 transition-colors">Start Free</Link>
                     </div>
                 </div>

@@ -1,89 +1,262 @@
 /**
  * SEO Prerender Data & Server-Side Metadata Injector
- * Provides semantic HTML and meta tags for search engines (Googlebot, Bingbot, etc.)
- * Ensures that view-source shows full content even before client-side JS hydrates.
+ * Provides semantic HTML, accurate canonical/OG/Twitter/JSON-LD meta tags,
+ * and noindex/404 handling for search engines (Googlebot, Bingbot, etc.)
+ * so raw HTTP HTML responses match the hydrated React SPA 1:1.
  */
+
+const SITE_ORIGIN = 'https://automindzdigitallabs.online';
+const DEFAULT_IMAGE = `${SITE_ORIGIN}/og-image.jpg`;
+
+function escapeHtmlAttr(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export function normalizeRoutePath(rawPath = '/') {
+  const pathOnly = String(rawPath).split('?')[0].split('#')[0].replace(/\/{2,}/g, '/');
+  if (!pathOnly || pathOnly === '/') return '/';
+  return pathOnly.replace(/\/+$/, '') || '/';
+}
+
+function buildPrerenderShell(contentHtml) {
+  return `
+    <div style="max-width: 1100px; margin: 0 auto; padding: 1.5rem 1rem; font-family: Inter, system-ui, sans-serif; color: #0f172a;">
+      <header style="display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: center; padding-bottom: 1rem; border-bottom: 1px solid #e2e8f0; margin-bottom: 2rem;">
+        <a href="/" style="font-weight: 800; font-size: 1.125rem; color: #0f172a; text-decoration: none;">AutoMindz Digital Labs</a>
+        <nav aria-label="Primary Navigation" style="display: flex; flex-wrap: wrap; gap: 1rem; font-size: 0.9rem;">
+          <a href="/">Home</a>
+          <a href="/free-tools">Free Tools</a>
+          <a href="/free-tools/email-finder">Free Email Finder</a>
+          <a href="/blog">Blog</a>
+          <a href="/blog/top-link-building-agencies">Top Agencies 2027</a>
+        </nav>
+      </header>
+      ${contentHtml}
+      <footer style="margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid #e2e8f0; font-size: 0.85rem; color: #475569;">
+        <p>AutoMindz Digital Labs — AI Cold Email Outreach, Multi-Inbox Rotation &amp; B2B Lead Generation.</p>
+        <nav aria-label="Footer Navigation" style="display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 0.5rem;">
+          <a href="/">Home</a>
+          <a href="/free-tools">Free Tools</a>
+          <a href="/free-tools/email-finder">Free B2B Email Finder</a>
+          <a href="/blog">Blog</a>
+          <a href="/privacy-policy">Privacy Policy</a>
+          <a href="/terms">Terms of Service</a>
+        </nav>
+      </footer>
+    </div>
+  `;
+}
+
+function buildArticleSchema({ url, headline, description, image, datePublished, dateModified, authorName = 'AutoMindz Editorial Team' }) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline,
+    description,
+    image: image || DEFAULT_IMAGE,
+    author: { '@type': 'Organization', name: authorName, url: SITE_ORIGIN },
+    publisher: {
+      '@type': 'Organization',
+      name: 'AutoMindz Digital Labs',
+      url: SITE_ORIGIN,
+      logo: { '@type': 'ImageObject', url: DEFAULT_IMAGE }
+    },
+    datePublished,
+    dateModified,
+    mainEntityOfPage: url
+  };
+}
+
+const ALL_BLOG_LINKS = [
+  { href: '/blog/how-to-write-cold-emails-that-get-replies', title: 'How to Write Cold Emails That Get Replies: 5 Proven Frameworks', summary: 'Master 5 psychological frameworks, subject line formulas, and templates that double B2B response rates.' },
+  { href: '/blog/ai-cold-email-outreach-complete-guide', title: 'AI Cold Email Outreach: The Complete 2027 Playbook', summary: 'How generative AI conducts prospect research, crafts dynamic icebreakers, and scales multi-inbox campaigns safely.' },
+  { href: '/blog/cold-email-deliverability-checklist', title: 'Cold Email Deliverability Checklist: 15-Point Primary Inbox Audit', summary: 'Configure SPF, DKIM, DMARC, secondary domain isolation, and automated warmup for 99% inbox placement.' },
+  { href: '/blog/best-cold-email-tools-for-startups', title: 'Best Cold Email Tools for Startups: 2027 Review & Pricing', summary: 'Unfiltered comparison of AutoMindz, Instantly, Smartlead, Lemlist, and Apollo for startups and agencies.' },
+  { href: '/blog/cold-email-vs-linkedin-outreach', title: 'Cold Email vs LinkedIn Outreach: Which Wins in 2027?', summary: 'Compare reply rates, acquisition costs, weekly limits, ban risks, and the 4-step hybrid omnichannel playbook.' },
+  { href: '/blog/top-link-building-agencies', title: 'Top 10 Link Building Agencies (2027 Review & Pricing)', summary: 'Detailed review of white-hat link building companies, digital PR services, pricing models, and in-house automation.' },
+  { href: '/blog/guest-posting-and-content-writing-firms', title: 'Top 8 Firms Combining Guest Posting & Content Writing Excellence', summary: 'Comparison of top guest posting firms combining high-DA outreach, editorial writing, and zero-PBN standards.' },
+  { href: '/blog/buzzstream-alternative-cold-outreach-link-building', title: 'Best BuzzStream Alternative for Link Building & Outreach CRM', summary: 'Compare multi-inbox sender rotation, AI personalization, and workspace pricing between BuzzStream and AutoMindz.' },
+  { href: '/blog/brevo-alternative-cold-email-outreach', title: 'Brevo Alternative for B2B Cold Email Outreach', summary: 'Why opt-in ESPs like Brevo suspend cold outreach accounts and why dedicated multi-inbox infrastructure wins.' },
+  { href: '/blog/how-to-find-business-emails-from-website', title: 'How to Find Business Emails From Any Website for Free', summary: 'Step-by-step blueprint using live web crawling, Google dorks, and MX verification to find verified contacts.' },
+  { href: '/blog/ai-cold-email-outreach-strategy', title: 'AI Cold Email Outreach: How to 5x Your B2B Reply Rates', summary: 'Deploy Google Gemini prompts and behavioral enrichment to transform generic mail-merge into high-reply outreach.' },
+  { href: '/blog/multi-inbox-cold-email-rotation', title: 'Multi-Inbox Cold Email Rotation: Scale Without Spam Filters', summary: 'Horizontally scale outbound volume across multiple warmed Google Workspace mailboxes without burning domains.' },
+  { href: '/blog/best-free-cold-email-software', title: 'Best Free Cold Email Software: AutoMindz vs Instantly vs Lemlist', summary: 'Compare free tiers, AI personalization, built-in scrapers, and multi-inbox support with zero credit card.' },
+  { href: '/blog/deliverability-hacks', title: '12 Deliverability Hacks to Bypass Gmail Spam Filters', summary: 'Master SPF/DKIM/DMARC alignment, randomized sending jitter, plain-text formatting, and bounce control.' },
+  { href: '/blog/solve-b2b-sales-droughts', title: 'How to Solve B2B Sales Droughts with Automated Cold Outreach', summary: 'Build a predictable B2B outbound pipeline using TAM extraction, PAS copywriting, and multi-inbox sequences.' },
+  { href: '/blog/escaping-spam-folder', title: 'Escaping the Spam Folder: The Technical Guide to Domain Reputation', summary: 'Follow the 14-day emergency quarantine protocol to diagnose spam penalties and restore primary inbox placement.' }
+];
 
 export const PRERENDER_PAGES = {
   '/': {
-    title: 'AutoMindz — AI Cold Email Outreach & Lead Generation Platform',
-    description: 'AutoMindz is an AI cold email outreach platform with multi-inbox sender rotation, Google Gemini personalization, and automated follow-up sequences.',
-    canonical: 'https://automindzdigitallabs.online/',
-    prerenderHtml: `
-      <main style="max-width: 1200px; margin: 0 auto; padding: 2rem 1rem;">
-        <header>
-          <h1>AI-Powered Cold Email Outreach & Multi-Inbox Deliverability</h1>
-          <p>Scale B2B customer acquisition without landing in spam. Rotate unlimited Google Workspace inboxes, scrape verified company emails, and personalize cold campaigns with Google Gemini AI.</p>
-        </header>
+    title: 'AutoMindz — Enterprise AI Cold Email Outreach & Deliverability Platform',
+    description: 'Scale your B2B sales pipeline with AutoMindz. Multi-inbox Gmail rotation, Gemini AI personalization, automated follow-up sequences, and deep website email scraping.',
+    canonical: `${SITE_ORIGIN}/`,
+    type: 'website',
+    image: DEFAULT_IMAGE,
+    prerenderHtml: buildPrerenderShell(`
+      <main>
         <section>
+          <h1>High-Deliverability Cold Email. Engineered for Predictable Revenue.</h1>
+          <p>Rotate multiple Google Workspace &amp; Gmail inboxes automatically. Scrape verified B2B decision-maker emails, personalize at scale with Gemini AI, and pause sequences the instant a prospect responds.</p>
+        </section>
+        <section id="features">
           <h2>Core Outbound Infrastructure Capabilities</h2>
           <ul>
-            <li><strong>Horizontal Multi-Inbox Rotation:</strong> Distribute outbound volume across multiple secondary inboxes to protect domain reputation.</li>
-            <li><strong>Google Gemini AI Personalization:</strong> Generate tailored icebreakers and value propositions for every decision-maker.</li>
-            <li><strong>Automated Reply-Stopping Sequences:</strong> Follow-up sequences that automatically halt when a prospect replies.</li>
-            <li><strong>Built-In B2B Email Scraper:</strong> Crawl target company websites and extract verified decision-maker emails.</li>
+            <li><strong>Multi-Inbox Rotation:</strong> Distribute send volume evenly across multiple Google Workspace and Gmail inboxes to protect domain reputation and maximize deliverability.</li>
+            <li><strong>Gemini AI Personalization:</strong> Generate high-converting personalized pitches, context-aware icebreakers, and subject lines tailored to each prospect company and role.</li>
+            <li><strong>Smart Sequence Auto-Stop:</strong> Automate multi-step follow-ups that instantly cease the exact millisecond a prospect replies to any thread.</li>
+            <li><strong>B2B Website Email Finder:</strong> Crawl target corporate domains to discover direct decision-maker email addresses with integrated MX/SMTP validity checking.</li>
+            <li><strong>Inbox Deliverability Suite:</strong> Comprehensive SPF, DKIM, and DMARC alignment monitoring with randomized sending jitter.</li>
+            <li><strong>Integrated Outreach CRM:</strong> Manage prospect pipelines, communication history, and team accounts without duplicate prospecting.</li>
+          </ul>
+        </section>
+        <section id="pricing">
+          <h2>Transparent Plans for Every Scale</h2>
+          <ul>
+            <li><strong>Free Forever ($0/month):</strong> 50 emails/day, 200 active contacts, 1 connected Gmail/Workspace inbox, outreach CRM, and spam score analysis.</li>
+            <li><strong>Starter ($37/month):</strong> 200 emails/day, 2,000 active contacts, 2 Gmail inboxes, Gemini AI personalization, 2-step follow-up sequences.</li>
+            <li><strong>Growth ($74/month):</strong> 1,000 emails/day, 10,000 active contacts, 5 Gmail inboxes, horizontal multi-inbox rotation, 5-step sequences, deep email finder.</li>
+            <li><strong>Scale Pro ($124/month):</strong> 5,000 emails/day, 50,000 active contacts, 15 Gmail inboxes, multi-domain pooling, unlimited sequence steps.</li>
           </ul>
         </section>
         <section>
-          <h2>Outbound Engineering Playbooks & Guides</h2>
+          <h2>Free Tools &amp; Outbound Playbooks</h2>
           <ul>
-            <li><a href="/blog/how-to-write-cold-emails-that-get-replies">How to Write Cold Emails That Get Replies (5 Frameworks)</a></li>
-            <li><a href="/blog/ai-cold-email-outreach-complete-guide">AI Cold Email Outreach: The Complete 2027 Playbook</a></li>
-            <li><a href="/blog/cold-email-deliverability-checklist">Cold Email Deliverability Checklist: 15-Point Audit</a></li>
-            <li><a href="/blog/best-cold-email-tools-for-startups">Best Cold Email Tools for Startups (Comparison & Pricing)</a></li>
-            <li><a href="/blog/cold-email-vs-linkedin-outreach">Cold Email vs LinkedIn Outreach: Which Wins in 2027?</a></li>
-            <li><a href="/blog/top-link-building-agencies">Top 10 Link Building Agencies (2027 Audit)</a></li>
+            <li><a href="/free-tools">Free B2B Outreach &amp; Lead Generation Tools Hub</a></li>
+            <li><a href="/free-tools/email-finder">Free B2B Email Finder — Extract Business Emails from Websites</a></li>
+            <li><a href="/blog">AutoMindz Cold Email &amp; Outreach Blog</a></li>
+            ${ALL_BLOG_LINKS.map((b) => `<li><a href="${b.href}">${b.title}</a></li>`).join('\n            ')}
           </ul>
         </section>
       </main>
-    `
+    `)
   },
   '/blog': {
     title: 'Cold Email Outreach & B2B Lead Generation Blog | AutoMindz',
-    description: 'Actionable strategies on B2B cold email outreach, deliverability checklists, AI copy frameworks, tool comparisons, and sales pipeline automation.',
-    canonical: 'https://automindzdigitallabs.online/blog',
-    prerenderHtml: `
-      <main style="max-width: 1100px; margin: 0 auto; padding: 2rem 1rem;">
-        <header>
-          <h1>Cold Email & B2B Outreach Knowledge Base</h1>
-          <p>Actionable blueprints on deliverability, AI cold email personalization, software comparisons, and sales pipeline automation.</p>
-        </header>
+    description: 'Actionable strategies on B2B cold email outreach, best link building agency evaluations, BuzzStream & Brevo alternatives, multi-inbox deliverability, and sales automation.',
+    canonical: `${SITE_ORIGIN}/blog`,
+    type: 'website',
+    image: DEFAULT_IMAGE,
+    schema: {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: 'AutoMindz Blog',
+      url: `${SITE_ORIGIN}/blog`,
+      description: 'Actionable strategies on B2B cold email outreach, best link building agency evaluations, BuzzStream & Brevo alternatives, multi-inbox deliverability, and sales automation.'
+    },
+    prerenderHtml: buildPrerenderShell(`
+      <main>
         <section>
-          <h2>Featured Outbound Guides</h2>
-          <article>
-            <h3><a href="/blog/how-to-write-cold-emails-that-get-replies">How to Write Cold Emails That Get Replies: 5 Proven Frameworks</a></h3>
-            <p>Master 5 psychological frameworks, subject line formulas, and word-for-word templates that double B2B response rates.</p>
-          </article>
-          <article>
-            <h3><a href="/blog/ai-cold-email-outreach-complete-guide">AI Cold Email Outreach: The Complete 2027 Playbook</a></h3>
-            <p>How artificial intelligence conducts prospect research, crafts dynamic icebreakers, and scales multi-inbox campaigns safely.</p>
-          </article>
-          <article>
-            <h3><a href="/blog/cold-email-deliverability-checklist">Cold Email Deliverability Checklist: 15-Point Primary Inbox Audit</a></h3>
-            <p>Configure SPF, DKIM, DMARC, secondary domain isolation, and automated warmup for 99% inbox placement.</p>
-          </article>
-          <article>
-            <h3><a href="/blog/best-cold-email-tools-for-startups">Best Cold Email Tools for Startups: Features, Limits & True Pricing</a></h3>
-            <p>Unfiltered comparison of AutoMindz, Instantly, Smartlead, Lemlist, and Apollo for seed-stage startups and marketing agencies.</p>
-          </article>
-          <article>
-            <h3><a href="/blog/cold-email-vs-linkedin-outreach">Cold Email vs LinkedIn Outreach: Which Wins in 2027?</a></h3>
-            <p>Compare reply rates, costs, weekly limits, and ban risks. Discover the 4-step hybrid omnichannel sequence that outperforms single channels.</p>
-          </article>
-          <article>
-            <h3><a href="/blog/top-link-building-agencies">Top 10 Link Building Agencies (2027 Review & Pricing)</a></h3>
-            <p>Detailed review of white-hat link building companies, digital PR services, backlink pricing models, and how to automate outreach in-house.</p>
-          </article>
+          <h1>Cold Email &amp; Outreach Growth Guides</h1>
+          <p>Actionable blueprints on deliverability, finding the best link building agency, BuzzStream &amp; Brevo alternatives, AI personalization, and B2B sales automation.</p>
+        </section>
+        <section>
+          <h2>All Published Outbound Guides &amp; Reviews</h2>
+          ${ALL_BLOG_LINKS.map((b) => `
+          <article style="margin-bottom: 1.25rem;">
+            <h3><a href="${b.href}">${b.title}</a></h3>
+            <p>${b.summary}</p>
+          </article>`).join('')}
         </section>
       </main>
-    `
+    `)
+  },
+  '/free-tools': {
+    title: 'Free B2B Outreach & Lead Generation Tools | AutoMindz',
+    description: 'Explore free B2B growth and cold outreach tools by AutoMindz. Extract verified business emails from websites, audit email deliverability, and scale sales pipeline.',
+    canonical: `${SITE_ORIGIN}/free-tools`,
+    type: 'website',
+    image: DEFAULT_IMAGE,
+    schema: {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: 'AutoMindz Free B2B Outreach Tools Hub',
+      url: `${SITE_ORIGIN}/free-tools`,
+      description: 'Collection of free B2B cold email outreach, website email finder, and deliverability audit tools.',
+      provider: { '@type': 'Organization', name: 'AutoMindz Digital Labs', url: SITE_ORIGIN }
+    },
+    prerenderHtml: buildPrerenderShell(`
+      <main>
+        <section>
+          <h1>Free Outbound Marketing &amp; B2B Lead Generation Tools</h1>
+          <p>Discover verified decision-maker emails, audit cold email deliverability, and optimize conversion rates. Free forever with zero sign-in required.</p>
+        </section>
+        <section>
+          <h2>Available Free Outbound Tools</h2>
+          <ul>
+            <li><a href="/free-tools/email-finder"><strong>Free B2B Email Finder:</strong> Autonomous live website crawler to extract verified corporate emails, phone numbers, and social profiles directly from company websites.</a></li>
+            <li><a href="/blog/how-to-write-cold-emails-that-get-replies"><strong>AI Cold Email Subject Line Scorer &amp; Playbook:</strong> Analyze subject lines against spam triggers and psychological curiosity frameworks.</a></li>
+            <li><a href="/blog/cold-email-deliverability-checklist"><strong>Email Deliverability &amp; DNS Auditor:</strong> Step-by-step SPF, DKIM, DMARC, and custom tracking domain configuration checklist.</a></li>
+            <li><a href="/blog/multi-inbox-cold-email-rotation"><strong>Multi-Inbox Sending Capacity Guide:</strong> Calculate secondary Google Workspace mailboxes needed to hit 1,000+ cold emails per day safely.</a></li>
+          </ul>
+        </section>
+      </main>
+    `)
+  },
+  '/free-tools/email-finder': {
+    title: 'Free B2B Email Finder — Extract Business Emails from Websites | AutoMindz',
+    description: 'Free B2B Email Finder by AutoMindz. Extract verified business emails, direct contact details, phone numbers, and social profiles directly from any website in seconds.',
+    canonical: `${SITE_ORIGIN}/free-tools/email-finder`,
+    type: 'website',
+    image: DEFAULT_IMAGE,
+    schema: {
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: 'AutoMindz Free B2B Email Finder',
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'Web',
+      url: `${SITE_ORIGIN}/free-tools/email-finder`,
+      description: 'Free B2B Email Finder to extract verified business emails, phone numbers, and social profiles directly from any company website URL.',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', category: 'FreeTool' },
+      publisher: { '@type': 'Organization', name: 'AutoMindz Digital Labs', url: SITE_ORIGIN }
+    },
+    prerenderHtml: buildPrerenderShell(`
+      <main>
+        <section>
+          <h1>Free B2B Email Finder — Extract Verified Emails from Any Website</h1>
+          <p>Enter any company domain or website URL to extract verified business emails, phone numbers, and social profiles in seconds without paying for expensive credits or stale databases.</p>
+        </section>
+        <section>
+          <h2>How Autonomous Website Crawling Works</h2>
+          <p>Our autonomous web crawling engine navigates key discovery paths including /contact, /about, /team, and /editorial. It decrypts Cloudflare XOR email tokens and extracts verified corporate contacts directly published by the company.</p>
+        </section>
+        <section>
+          <h2>Live Website Scraping vs. Stale Databases</h2>
+          <p>Static B2B databases suffer 30%+ annual decay as employees change jobs. Live website crawling guarantees fresh, working contact details with near-zero bounce rates and 1-click CSV export.</p>
+        </section>
+        <section>
+          <h2>Related Guides</h2>
+          <ul>
+            <li><a href="/blog/how-to-find-business-emails-from-website">How to Find Business Emails From Website (Guide)</a></li>
+            <li><a href="/blog/cold-email-deliverability-checklist">Cold Email Deliverability Checklist</a></li>
+            <li><a href="/blog/how-to-write-cold-emails-that-get-replies">How to Write Cold Emails That Get Replies</a></li>
+          </ul>
+        </section>
+      </main>
+    `)
   },
   '/blog/how-to-write-cold-emails-that-get-replies': {
-    title: 'How to Write Cold Emails That Get Replies: 5 Frameworks',
-    description: 'Learn how to write cold emails that get replies in 2027. Discover 5 psychological frameworks, high-converting subject line formulas, and templates.',
-    canonical: 'https://automindzdigitallabs.online/blog/how-to-write-cold-emails-that-get-replies',
-    prerenderHtml: `
-      <article style="max-width: 900px; margin: 0 auto; padding: 2rem 1rem;">
+    title: 'How to Write Cold Emails That Get Replies: 2027 Guide | AutoMindz',
+    description: 'Master the art of writing high-converting B2B cold emails. Discover proven 3-word subject lines, the PAS copywriting framework, templates, and follow-ups.',
+    canonical: `${SITE_ORIGIN}/blog/how-to-write-cold-emails-that-get-replies`,
+    type: 'article',
+    image: `${SITE_ORIGIN}/blog/how-to-write-cold-emails-replies.svg`,
+    schema: buildArticleSchema({
+      url: `${SITE_ORIGIN}/blog/how-to-write-cold-emails-that-get-replies`,
+      headline: 'How to Write Cold Emails That Get Replies: The 2027 Playbook',
+      description: 'Master the science of cold email copywriting with proven PAS frameworks, 3-word subject lines, high-reply templates, and automated follow-ups.',
+      image: `${SITE_ORIGIN}/blog/how-to-write-cold-emails-replies.svg`,
+      datePublished: '2026-11-28T09:00:00+00:00',
+      dateModified: '2027-01-15T12:00:00+00:00',
+      authorName: 'AutoMindz Editorial Board'
+    }),
+    prerenderHtml: buildPrerenderShell(`
+      <article>
         <header>
           <h1>How to Write Cold Emails That Get Replies: 5 Proven Frameworks</h1>
           <p>Master 5 psychological frameworks, high-converting subject line formulas, and word-for-word templates that double B2B response rates.</p>
@@ -99,266 +272,738 @@ export const PRERENDER_PAGES = {
           <h3>4. Star-Story-Solution</h3>
           <p>Highlights a relatable peer company facing the exact same challenge and reveals the specific outcome achieved.</p>
           <h3>5. The Permissionless Audit</h3>
-          <p>Provides upfront actionable value—such as a 2-minute Loom video audit or benchmark review—before asking for a sales call.</p>
+          <p>Provides upfront actionable value—such as a 2-minute video audit or benchmark review—before asking for a sales call.</p>
         </section>
         <section>
-          <h2>Subject Line Principles for 60%+ Open Rates</h2>
-          <p>Use lower-case phrasing, 2 to 4 words, and peer-to-peer syntax such as 'quick question re: {{topic}}' or 'idea for {{company}} pipeline'.</p>
+          <h2>Subject Line Principles &amp; 4-Step Follow-Up Cadence</h2>
+          <p>Use lower-case phrasing, 2 to 4 words, and peer-to-peer syntax, paired with 3 to 4 threaded follow-ups spaced 3 to 5 days apart.</p>
+          <ul>
+            <li><a href="/blog/ai-cold-email-outreach-strategy">AI Cold Email Strategy &amp; Prompts</a></li>
+            <li><a href="/blog/multi-inbox-cold-email-rotation">Multi-Inbox Rotation Guide</a></li>
+            <li><a href="/blog/how-to-find-business-emails-from-website">B2B Website Email Finder Guide</a></li>
+          </ul>
         </section>
       </article>
-    `
+    `)
   },
   '/blog/ai-cold-email-outreach-complete-guide': {
-    title: 'AI Cold Email Outreach: Complete Guide (2027 Playbook)',
-    description: 'Master AI cold email outreach in 2027. Learn how LLMs research prospects, craft personalized icebreakers, and scale campaigns safely.',
-    canonical: 'https://automindzdigitallabs.online/blog/ai-cold-email-outreach-complete-guide',
-    prerenderHtml: `
-      <article style="max-width: 900px; margin: 0 auto; padding: 2rem 1rem;">
+    title: 'AI Cold Email Outreach: Complete 2027 Strategy Guide | AutoMindz',
+    description: 'Discover how AI-powered cold email outreach transforms B2B prospecting. Learn prompt engineering, dynamic icebreakers, sequence branching, and setup.',
+    canonical: `${SITE_ORIGIN}/blog/ai-cold-email-outreach-complete-guide`,
+    type: 'article',
+    image: `${SITE_ORIGIN}/blog/ai-cold-email-outreach-guide.svg`,
+    schema: buildArticleSchema({
+      url: `${SITE_ORIGIN}/blog/ai-cold-email-outreach-complete-guide`,
+      headline: 'AI Cold Email Outreach: The Complete 2027 Strategy Guide',
+      description: 'Comprehensive masterclass on implementing AI-driven cold email outreach, prompt engineering, multi-inbox deliverability, and automated follow-ups.',
+      image: `${SITE_ORIGIN}/blog/ai-cold-email-outreach-guide.svg`,
+      datePublished: '2026-11-28T09:00:00+00:00',
+      dateModified: '2027-01-15T12:00:00+00:00',
+      authorName: 'AutoMindz Editorial Board'
+    }),
+    prerenderHtml: buildPrerenderShell(`
+      <article>
         <header>
-          <h1>AI Cold Email Outreach: The Complete 2027 Playbook</h1>
+          <h1>AI Cold Email Outreach: The Complete 2027 Strategy Guide</h1>
           <p>How artificial intelligence conducts prospect research, crafts dynamic icebreakers, and scales multi-inbox campaigns safely without landing in spam.</p>
         </header>
         <section>
           <h2>The Evolution of Cold Outbound: From Spam to Contextual Intelligence</h2>
-          <p>Traditional mass mail-merge replaces basic tags like first_name. Modern AI outreach analyzes target company websites, recent press releases, and LinkedIn milestones to craft unique, contextual observations.</p>
+          <p>Traditional mass mail-merge replaces basic tags like first_name. Modern AI outreach analyzes target company websites, recent press releases, and hiring milestones to craft unique, contextual observations.</p>
           <h2>The 4-Pillar AI Outbound Architecture</h2>
           <ol>
-            <li>Data Ingestion & Website Scraping</li>
+            <li>Data Ingestion &amp; Live Website Scraping</li>
             <li>Contextual Prompt Engineering via Google Gemini</li>
-            <li>Dynamic Spintax & Variation Clustering</li>
-            <li>Multi-Inbox Dispatch with Randomized Jitter Delays</li>
+            <li>Dynamic Variation Clustering to Prevent Content Fingerprinting</li>
+            <li>Multi-Inbox Dispatch with Randomized Jitter Delays &amp; Auto-Stop Reply Sync</li>
           </ol>
+          <ul>
+            <li><a href="/blog/how-to-write-cold-emails-that-get-replies">How to Write Cold Emails That Get Replies</a></li>
+            <li><a href="/blog/cold-email-deliverability-checklist">Cold Email Deliverability Checklist</a></li>
+          </ul>
         </section>
       </article>
-    `
+    `)
   },
   '/blog/cold-email-deliverability-checklist': {
-    title: 'Cold Email Deliverability Checklist: 15-Point Audit',
-    description: 'Ensure 99% primary inbox placement with our 15-point cold email deliverability checklist. Fix SPF, DKIM, DMARC, DNS alignment, and warmup.',
-    canonical: 'https://automindzdigitallabs.online/blog/cold-email-deliverability-checklist',
-    prerenderHtml: `
-      <article style="max-width: 900px; margin: 0 auto; padding: 2rem 1rem;">
+    title: 'Cold Email Deliverability Checklist: Escape Spam in 2027 | AutoMindz',
+    description: 'The ultimate 2027 cold email deliverability checklist. Configure SPF, DKIM, DMARC, warm up Google Workspace inboxes, and keep spam rates below 0.1%.',
+    canonical: `${SITE_ORIGIN}/blog/cold-email-deliverability-checklist`,
+    type: 'article',
+    image: `${SITE_ORIGIN}/blog/cold-email-deliverability-checklist.svg`,
+    schema: buildArticleSchema({
+      url: `${SITE_ORIGIN}/blog/cold-email-deliverability-checklist`,
+      headline: 'Cold Email Deliverability Checklist: Escape the Spam Folder in 2027',
+      description: 'The definitive technical checklist for maximizing cold email deliverability. Covers SPF, DKIM, DMARC, inbox warmup, and sender reputation.',
+      image: `${SITE_ORIGIN}/blog/cold-email-deliverability-checklist.svg`,
+      datePublished: '2026-11-28T09:00:00+00:00',
+      dateModified: '2027-01-15T12:00:00+00:00',
+      authorName: 'AutoMindz Technical Deliverability Board'
+    }),
+    prerenderHtml: buildPrerenderShell(`
+      <article>
         <header>
-          <h1>Cold Email Deliverability Checklist: 15-Point Primary Inbox Audit</h1>
+          <h1>Cold Email Deliverability Checklist: Escape the Spam Folder in 2027</h1>
           <p>Step-by-step checklist to configure SPF, DKIM, DMARC, secondary domain isolation, and automated warmup for 99% primary inbox placement.</p>
         </header>
         <section>
-          <h2>Phase 1: Domain & DNS Authentication Architecture</h2>
+          <h2>Phase 1: Domain &amp; DNS Authentication Architecture</h2>
           <ul>
             <li>SPF Record under 10 DNS lookups</li>
             <li>DKIM with 2048-bit cryptographic signature</li>
             <li>DMARC policy enforcement (p=quarantine or p=reject)</li>
             <li>Custom Tracking Domain (CNAME isolation)</li>
           </ul>
-          <h2>Phase 2: Mailbox Preparation & Progressive Warmup</h2>
-          <p>Execute a 21-day gradual warmup schedule starting at 5 emails/day and capping daily volume at 35-45 emails per mailbox.</p>
+          <h2>Phase 2: Mailbox Preparation &amp; Blacklist Defense</h2>
+          <p>Execute a 21-day gradual warmup schedule starting at 5 emails/day, cap daily volume at 35-45 emails per mailbox, and monitor Google Postmaster Tools and Microsoft SNDS.</p>
+          <ul>
+            <li><a href="/blog/escaping-spam-folder">Escaping the Spam Folder</a></li>
+            <li><a href="/blog/multi-inbox-cold-email-rotation">Multi-Inbox Rotation Guide</a></li>
+          </ul>
         </section>
       </article>
-    `
+    `)
   },
   '/blog/best-cold-email-tools-for-startups': {
-    title: 'Best Cold Email Tools for Startups: 2027 Comparison',
-    description: 'Compare the best cold email tools for startups in 2027. Review AutoMindz, Instantly, Smartlead, Lemlist, and Apollo pricing and features.',
-    canonical: 'https://automindzdigitallabs.online/blog/best-cold-email-tools-for-startups',
-    prerenderHtml: `
-      <article style="max-width: 900px; margin: 0 auto; padding: 2rem 1rem;">
+    title: 'Best Cold Email Tools for Startups in 2027 Compared | AutoMindz',
+    description: 'Compare the best cold email tools for startups in 2027. Review features, multi-inbox rotation, B2B email finding, deliverability, and honest pricing.',
+    canonical: `${SITE_ORIGIN}/blog/best-cold-email-tools-for-startups`,
+    type: 'article',
+    image: `${SITE_ORIGIN}/blog/best-cold-email-tools-startups.svg`,
+    schema: buildArticleSchema({
+      url: `${SITE_ORIGIN}/blog/best-cold-email-tools-for-startups`,
+      headline: 'Best Cold Email Tools for Startups in 2027: Features, Deliverability & Pricing',
+      description: 'Objective evaluation of the top cold email outreach tools for startups. Compare features, multi-inbox scaling, AI capabilities, and pricing.',
+      image: `${SITE_ORIGIN}/blog/best-cold-email-tools-startups.svg`,
+      datePublished: '2026-11-28T09:00:00+00:00',
+      dateModified: '2027-01-15T12:00:00+00:00',
+      authorName: 'AutoMindz Editorial Board'
+    }),
+    prerenderHtml: buildPrerenderShell(`
+      <article>
         <header>
-          <h1>Best Cold Email Tools for Startups: Features, Limits & True Pricing</h1>
-          <p>Unfiltered comparison of AutoMindz, Instantly, Smartlead, Lemlist, and Apollo for seed-stage startups, lean marketing teams, and growth agencies.</p>
+          <h1>Best Cold Email Tools for Startups: 2027 In-Depth Review</h1>
+          <p>Unfiltered comparison of AutoMindz, Instantly, Smartlead, and Lemlist for seed-stage startups, lean marketing teams, and growth agencies.</p>
         </header>
         <section>
           <h2>Top Outbound Tools Evaluated</h2>
           <ol>
-            <li><strong>AutoMindz Digital Labs:</strong> Free tier (50 sends/day), multi-inbox rotation, Gemini AI writing, and built-in B2B website email scraper.</li>
-            <li><strong>Instantly.ai:</strong> Unlimited warmup, high-volume campaign management, paid lead database credits.</li>
-            <li><strong>Smartlead.ai:</strong> Multi-client agency portal, master inbox, API-first architecture.</li>
-            <li><strong>Lemlist:</strong> Multichannel LinkedIn and email workflows, dynamic image personalization.</li>
-            <li><strong>Apollo.io:</strong> Large B2B contact directory and native dialer.</li>
+            <li><strong>AutoMindz Digital Labs:</strong> Free Forever tier (50 sends/day), multi-inbox rotation, Gemini AI writing, and built-in B2B website email scraper.</li>
+            <li><strong>Instantly.ai:</strong> High-volume campaign management with separate lead database credit add-ons.</li>
+            <li><strong>Smartlead.ai:</strong> Multi-client agency portal and API-first architecture requiring external data scrapers.</li>
+            <li><strong>Lemlist:</strong> Multichannel LinkedIn workflows and image personalization billed per user seat.</li>
           </ol>
+          <ul>
+            <li><a href="/blog/best-free-cold-email-software">Best Free Cold Email Software</a></li>
+            <li><a href="/blog/buzzstream-alternative-cold-outreach-link-building">BuzzStream Alternative Guide</a></li>
+          </ul>
         </section>
       </article>
-    `
+    `)
   },
   '/blog/cold-email-vs-linkedin-outreach': {
-    title: 'Cold Email vs LinkedIn Outreach: Which Wins in 2027?',
+    title: 'Cold Email vs LinkedIn Outreach: Which Wins in 2027? | AutoMindz',
     description: 'Compare Cold Email vs LinkedIn Outreach for B2B pipeline growth in 2027. Discover response rates, costs, weekly limits, and omnichannel workflows.',
-    canonical: 'https://automindzdigitallabs.online/blog/cold-email-vs-linkedin-outreach',
-    prerenderHtml: `
-      <article style="max-width: 900px; margin: 0 auto; padding: 2rem 1rem;">
+    canonical: `${SITE_ORIGIN}/blog/cold-email-vs-linkedin-outreach`,
+    type: 'article',
+    image: `${SITE_ORIGIN}/blog/cold-email-vs-linkedin-outreach.svg`,
+    schema: buildArticleSchema({
+      url: `${SITE_ORIGIN}/blog/cold-email-vs-linkedin-outreach`,
+      headline: 'Cold Email vs LinkedIn Outreach: Which Wins in 2027?',
+      description: 'Compare Cold Email vs LinkedIn Outreach for B2B pipeline growth in 2027. Discover response rates, costs, weekly limits, and omnichannel workflows.',
+      image: `${SITE_ORIGIN}/blog/cold-email-vs-linkedin-outreach.svg`,
+      datePublished: '2026-11-28T00:00:00+00:00',
+      dateModified: '2026-11-28T00:00:00+00:00',
+      authorName: 'AutoMindz Digital Labs'
+    }),
+    prerenderHtml: buildPrerenderShell(`
+      <article>
         <header>
           <h1>Cold Email vs LinkedIn Outreach: Which Wins in 2027?</h1>
-          <p>An unfiltered comparison of reply rates, acquisition costs, account risks, and the omnichannel playbook that beats both channels.</p>
+          <p>An unfiltered comparison of reply rates, acquisition costs, account risks, and the omnichannel playbook that beats both single channels.</p>
         </header>
         <section>
           <h2>Channel Comparison Breakdown</h2>
-          <p>Cold Email provides superior scalability and cost efficiency ($37-$74/mo for thousands of contacts), while LinkedIn provides higher social proof and trust at lower volume (capped at 100-200 connection requests per week).</p>
+          <p>Cold Email provides superior scalability and cost efficiency ($37-$74/mo for thousands of contacts across secondary domains), while LinkedIn provides social proof at lower volume (capped at 100-200 connection requests per week).</p>
           <h2>The 4-Step Omnichannel Playbook</h2>
-          <p>Day 1: LinkedIn profile view and connection request. Day 3: Hyper-personalized cold email referencing the connection. Day 7: LinkedIn voice note. Day 10: Value-first follow-up email.</p>
+          <p>Day 1: LinkedIn profile view and connection request. Day 3: Hyper-personalized cold email referencing the connection. Day 7: LinkedIn follow-up. Day 10: Value-first follow-up email.</p>
+          <ul>
+            <li><a href="/blog/how-to-write-cold-emails-that-get-replies">How to Write Cold Emails That Get Replies</a></li>
+            <li><a href="/blog/ai-cold-email-outreach-complete-guide">AI Cold Email Outreach: The Complete Guide</a></li>
+          </ul>
         </section>
       </article>
-    `
+    `)
+  },
+  '/blog/top-link-building-agencies': {
+    title: 'Top 10 Link Building Agencies (2027 Review & Pricing) | Best Link Building Agency | AutoMindz',
+    description: 'Looking for the best link building agency in 2027? In-depth review of the top 10 white hat link building companies, pricing models, DR 80+ editorial backlinks, and in-house outreach automation.',
+    canonical: `${SITE_ORIGIN}/blog/top-link-building-agencies`,
+    type: 'article',
+    image: `${SITE_ORIGIN}/blog/top-link-building-agencies-india.svg`,
+    schema: buildArticleSchema({
+      url: `${SITE_ORIGIN}/blog/top-link-building-agencies`,
+      headline: 'Top 10 Link Building Agencies (2027 Review & Pricing): Best Link Building Agency Comparison',
+      description: 'Looking for the best link building agency in 2027? In-depth review comparing top white hat link building companies, digital PR services, backlink pricing, and in-house outreach automation.',
+      image: `${SITE_ORIGIN}/blog/top-link-building-agencies-india.svg`,
+      datePublished: '2027-01-15',
+      dateModified: '2027-01-15'
+    }),
+    prerenderHtml: buildPrerenderShell(`
+      <article>
+        <header>
+          <h1>Top 10 Link Building Agencies (2027 Review &amp; Pricing)</h1>
+          <p>Independent 2027 audit comparing the top white-hat link building companies, digital PR specialists, pricing models, and automated in-house outreach alternatives.</p>
+        </header>
+        <section>
+          <h2>Top 10 Ranked Link Building Agencies &amp; Platforms</h2>
+          <ol>
+            <li><strong>PageTraffic:</strong> Enterprise SEO &amp; high-DA manual editorial outreach (DR 55-85+, from $1,500/mo).</li>
+            <li><strong>ThatWare LLP:</strong> AI-driven semantic link building and NLP topical cluster outreach (from $2,000/mo).</li>
+            <li><strong>Techmagnate:</strong> Tier-1 digital PR and mainstream media brand authority (from $1,800/mo).</li>
+            <li><strong>EZ Rankings:</strong> Mid-market SMBs, e-commerce, and flexible monthly link retainers (from $800/mo).</li>
+            <li><strong>SEOValley Solutions:</strong> White-label link building for international digital agencies (from $1,200/mo).</li>
+            <li><strong>Uplers:</strong> Dedicated full-time offshore outreach pods (from $2,500/mo).</li>
+            <li><strong>ResultFirst:</strong> Pay-on-performance milestone-based link acquisition.</li>
+            <li><strong>IndeedSEO:</strong> Affordable niche link building and resource outreach for startups (from $600/mo).</li>
+            <li><strong>Mavens &amp; Co.:</strong> Data-driven digital PR for B2B SaaS brands (from $2,500/mo).</li>
+            <li><strong>AutoMindz Digital Labs:</strong> Automated in-house blogger outreach, multi-inbox rotation, and built-in email finder (Free tier / from $37/mo).</li>
+          </ol>
+          <ul>
+            <li><a href="/blog/guest-posting-and-content-writing-firms">Top 8 Guest Posting &amp; Content Writing Firms</a></li>
+            <li><a href="/blog/buzzstream-alternative-cold-outreach-link-building">Best BuzzStream Alternative for Link Building</a></li>
+          </ul>
+        </section>
+      </article>
+    `)
+  },
+  '/blog/guest-posting-and-content-writing-firms': {
+    title: 'Top 8 Firms Combining Guest Posting & Content Writing Excellence (2027) | AutoMindz',
+    description: 'Comprehensive 2027 review of the top 8 guest posting and content writing agencies. Compare Domain Authority, content originality, zero-PBN standards, and outreach methodologies.',
+    canonical: `${SITE_ORIGIN}/blog/guest-posting-and-content-writing-firms`,
+    type: 'article',
+    image: `${SITE_ORIGIN}/blog/guest-posting-content-writing-firms.svg`,
+    schema: buildArticleSchema({
+      url: `${SITE_ORIGIN}/blog/guest-posting-and-content-writing-firms`,
+      headline: 'Top 8 Firms Combining Guest Posting and Content Writing Excellence (2027 Review)',
+      description: 'A comprehensive editorial audit of the top 8 guest posting and content writing firms in 2027, reviewing Domain Authority, content quality, and white-hat outreach methodology.',
+      image: `${SITE_ORIGIN}/blog/guest-posting-content-writing-firms.svg`,
+      datePublished: '2026-05-07T08:00:00+00:00',
+      dateModified: '2027-01-15T12:00:00+00:00',
+      authorName: 'AutoMindz Editorial Board'
+    }),
+    prerenderHtml: buildPrerenderShell(`
+      <article>
+        <header>
+          <h1>Top 8 Firms Combining Guest Posting and Content Writing Excellence (2027 Review)</h1>
+          <p>In-depth editorial audit comparing top guest posting firms combining high-DA webmaster outreach, human editorial writing, and zero-PBN standards.</p>
+        </header>
+        <section>
+          <h2>Ranked Guest Posting &amp; Editorial Content Firms</h2>
+          <ol>
+            <li><strong>AutoMindz Digital Labs:</strong> Automated guest post pitching, verified webmaster email discovery, and multi-inbox rotation.</li>
+            <li><strong>Unlimited Marketing:</strong> Bespoke long-form content creation and high-DA editorial features.</li>
+            <li><strong>West Virginia Digital Marketing:</strong> Technical SEO alignment paired with industry guest blogging.</li>
+            <li><strong>Mountain State Marketing:</strong> Regional geo-targeted outreach and local business journal placements.</li>
+            <li><strong>Digital West Virginia:</strong> Omni-channel content syndication and brand PR.</li>
+            <li><strong>eLocal SEO:</strong> On-page SEO hygiene paired with contextual in-content backlinks.</li>
+            <li><strong>Go Digital West Virginia:</strong> Direct-response editorial copywriting and funnel integration.</li>
+            <li><strong>PRNEWS.IO:</strong> Global sponsored content and direct publisher distribution marketplace.</li>
+          </ol>
+          <ul>
+            <li><a href="/blog/top-link-building-agencies">Top 10 Link Building Agencies (2027 Audit)</a></li>
+            <li><a href="/free-tools/email-finder">Free B2B Email Finder for Webmaster Outreach</a></li>
+          </ul>
+        </section>
+      </article>
+    `)
+  },
+  '/blog/buzzstream-alternative-cold-outreach-link-building': {
+    title: 'Best BuzzStream Alternative in 2026: Link Building & Outreach CRM | AutoMindz',
+    description: 'Looking for a modern BuzzStream alternative for blogger outreach, link building, and digital PR? Compare features, multi-inbox rotation, AI personalization, and pricing.',
+    canonical: `${SITE_ORIGIN}/blog/buzzstream-alternative-cold-outreach-link-building`,
+    type: 'article',
+    image: `${SITE_ORIGIN}/blog/buzzstream-alternative-guide.svg`,
+    schema: buildArticleSchema({
+      url: `${SITE_ORIGIN}/blog/buzzstream-alternative-cold-outreach-link-building`,
+      headline: 'Best BuzzStream Alternative in 2026: Modern Link Building & Email Outreach Software',
+      description: 'Looking for a modern BuzzStream alternative for link building, digital PR, and email outreach? Compare features, deliverability, AI personalization, and pricing.',
+      image: `${SITE_ORIGIN}/blog/buzzstream-alternative-guide.svg`,
+      datePublished: '2026-10-29',
+      dateModified: '2026-10-29'
+    }),
+    prerenderHtml: buildPrerenderShell(`
+      <article>
+        <header>
+          <h1>The Best BuzzStream Alternative for Link Building &amp; Outreach in 2026</h1>
+          <p>Why modern SEO agencies and sales teams are moving from legacy per-seat outreach CRMs to multi-inbox platforms with built-in email scraping and AI personalization.</p>
+        </header>
+        <section>
+          <h2>BuzzStream vs. AutoMindz</h2>
+          <ul>
+            <li><strong>Free Forever Plan:</strong> AutoMindz includes 50 emails/day and 200 contacts free forever vs. BuzzStream's 14-day trial.</li>
+            <li><strong>Multi-Gmail / Workspace Rotation:</strong> Built-in horizontal inbox rotation across multiple accounts without expensive per-seat fees.</li>
+            <li><strong>Native Website Email Finder:</strong> Automatically extract and verify editor/decision-maker emails directly inside the platform.</li>
+            <li><strong>Gemini AI Copywriting &amp; Reply Auto-Stop:</strong> Context-aware outreach personalization and instant sequence cancellation when a webmaster replies.</li>
+          </ul>
+          <p><a href="/free-tools/email-finder">Try the Free B2B Email Finder</a> or read our <a href="/blog/top-link-building-agencies">Top 10 Link Building Agencies review</a>.</p>
+        </section>
+      </article>
+    `)
+  },
+  '/blog/brevo-alternative-cold-email-outreach': {
+    title: 'Brevo Alternative for Cold Email Outreach in 2026 | AutoMindz',
+    description: 'Looking for a Brevo alternative for B2B cold email outreach? Discover why outbound sales teams choose dedicated multi-inbox deliverability over opt-in newsletter tools.',
+    canonical: `${SITE_ORIGIN}/blog/brevo-alternative-cold-email-outreach`,
+    type: 'article',
+    image: `${SITE_ORIGIN}/blog/brevo-alternative-cold-outreach.svg`,
+    schema: buildArticleSchema({
+      url: `${SITE_ORIGIN}/blog/brevo-alternative-cold-email-outreach`,
+      headline: 'Why AutoMindz is the Leading Brevo Alternative for B2B Cold Outreach',
+      description: 'Looking for a Brevo alternative for outbound email outreach? Learn why newsletter tools like Brevo ban cold email lists and why dedicated outreach platforms succeed.',
+      image: `${SITE_ORIGIN}/blog/brevo-alternative-cold-outreach.svg`,
+      datePublished: '2026-10-29',
+      dateModified: '2026-10-29'
+    }),
+    prerenderHtml: buildPrerenderShell(`
+      <article>
+        <header>
+          <h1>Brevo Alternative: Why Dedicated Cold Email Infrastructure Beats Marketing Tools</h1>
+          <p>Why sending cold prospecting emails through opt-in newsletter ESPs like Brevo triggers account suspension, and how AutoMindz delivers 99%+ primary inbox placement.</p>
+        </header>
+        <section>
+          <h2>Opt-In Email Marketing vs. Dedicated Cold Outreach</h2>
+          <ul>
+            <li><strong>Cold B2B Compliance:</strong> Brevo forbids unsolicited cold lists on shared SMTP pools; AutoMindz connects directly to your Google Workspace or Gmail accounts via OAuth2.</li>
+            <li><strong>Multi-Inbox Rotation:</strong> Distribute outreach across multiple inboxes with humanized sending jitter instead of blasting from shared newsletter IPs.</li>
+            <li><strong>Native Reply Detection &amp; Lead Scraper:</strong> Automatically extract prospect contacts from company websites and halt follow-ups upon reply.</li>
+          </ul>
+          <p><a href="/free-tools/email-finder">Extract verified emails with our Free Email Finder</a> or review our <a href="/blog/cold-email-deliverability-checklist">Deliverability Checklist</a>.</p>
+        </section>
+      </article>
+    `)
+  },
+  '/blog/how-to-find-business-emails-from-website': {
+    title: 'How to Find Business Emails From Any Website for Free (2026 Guide) | AutoMindz',
+    description: 'Learn how to find verified B2B decision-maker emails directly from company websites for free. Discover manual scraping tricks and automated AI web crawlers.',
+    canonical: `${SITE_ORIGIN}/blog/how-to-find-business-emails-from-website`,
+    type: 'article',
+    image: `${SITE_ORIGIN}/blog/b2b-email-finder-guide.jpg`,
+    schema: buildArticleSchema({
+      url: `${SITE_ORIGIN}/blog/how-to-find-business-emails-from-website`,
+      headline: 'How to Find Business Emails From Any Website for Free (2026 Step-by-Step Guide)',
+      description: 'Learn how to find verified B2B decision-maker emails directly from company websites for free using manual methods and AI crawlers.',
+      image: `${SITE_ORIGIN}/blog/b2b-email-finder-guide.jpg`,
+      datePublished: '2026-10-19T10:00:00+05:30',
+      dateModified: '2026-11-28T00:00:00+00:00'
+    }),
+    prerenderHtml: buildPrerenderShell(`
+      <article>
+        <header>
+          <h1>How to Find Business Emails From Any Website for Free (2026 Step-by-Step Guide)</h1>
+          <p>Step-by-step blueprint to extract verified B2B decision-maker emails directly from corporate websites without paying for expensive contact databases.</p>
+        </header>
+        <section>
+          <h2>3 Proven Methods to Extract Verified Decision-Maker Emails</h2>
+          <ol>
+            <li><strong>Automated Live Web Crawling:</strong> Use the <a href="/free-tools/email-finder">AutoMindz Free B2B Email Finder</a> to scan /contact, /about, /team, and legal pages in real time.</li>
+            <li><strong>Google Search Operators:</strong> Use targeted queries like <code>site:company.com "email" OR "contact"</code> and PDF document searches.</li>
+            <li><strong>Pattern Permutation &amp; MX Verification:</strong> Identify corporate naming conventions and validate MX records before sending to keep bounce rates below 2%.</li>
+          </ol>
+        </section>
+      </article>
+    `)
+  },
+  '/blog/ai-cold-email-outreach-strategy': {
+    title: 'AI Cold Email Outreach: How to 5x Your B2B Reply Rates in 2026 | AutoMindz',
+    description: 'Discover how modern sales teams use AI to personalize cold outreach at scale. Learn high-converting frameworks, Gemini AI prompts, and follow-up strategies.',
+    canonical: `${SITE_ORIGIN}/blog/ai-cold-email-outreach-strategy`,
+    type: 'article',
+    image: `${SITE_ORIGIN}/blog/ai-cold-email-outreach.jpg`,
+    schema: buildArticleSchema({
+      url: `${SITE_ORIGIN}/blog/ai-cold-email-outreach-strategy`,
+      headline: 'AI Cold Email Outreach: How to 5x Your B2B Reply Rates in 2026',
+      description: 'Discover how modern sales teams use AI to personalize cold outreach at scale with high-converting frameworks and follow-up sequencing.',
+      image: `${SITE_ORIGIN}/blog/ai-cold-email-outreach.jpg`,
+      datePublished: '2026-10-19T11:00:00+05:30',
+      dateModified: '2026-11-28T00:00:00+00:00'
+    }),
+    prerenderHtml: buildPrerenderShell(`
+      <article>
+        <header>
+          <h1>AI Cold Email Outreach: How to 5x Your B2B Reply Rates in 2026</h1>
+          <p>Discover how modern sales teams use generative AI to personalize cold outreach at scale with high-converting frameworks, Gemini AI prompts, and threaded follow-up strategies.</p>
+        </header>
+        <section>
+          <h2>The 3-Step AI Cold Outreach Framework</h2>
+          <ol>
+            <li><strong>Enrich Leads with Behavioral Signals:</strong> Capture hiring activity, tech stack indicators, and company announcements.</li>
+            <li><strong>Deploy Google Gemini for Deep Personalization:</strong> Generate unique observational icebreakers instead of repetitive mail-merge templates.</li>
+            <li><strong>Native Follow-Up Threading:</strong> Keep follow-ups inside the original Gmail thread and halt automatically when a prospect responds.</li>
+          </ol>
+          <p>Explore our <a href="/blog/how-to-write-cold-emails-that-get-replies">cold email templates</a> or <a href="/blog/ai-cold-email-outreach-complete-guide">complete AI outreach playbook</a>.</p>
+        </section>
+      </article>
+    `)
+  },
+  '/blog/multi-inbox-cold-email-rotation': {
+    title: 'Multi-Inbox Cold Email Rotation: The Complete Guide to 99% Deliverability (2026) | AutoMindz',
+    description: 'Learn how multi-inbox rotation protects your domain reputation, prevents Google spam penalties, and lets you safely scale cold email outreach.',
+    canonical: `${SITE_ORIGIN}/blog/multi-inbox-cold-email-rotation`,
+    type: 'article',
+    image: `${SITE_ORIGIN}/blog/multi-inbox-rotation-guide.jpg`,
+    schema: buildArticleSchema({
+      url: `${SITE_ORIGIN}/blog/multi-inbox-cold-email-rotation`,
+      headline: 'Multi-Inbox Cold Email Rotation: How to Scale Outreach Without Spam Filters',
+      description: 'Learn how multi-inbox rotation protects your domain reputation, prevents Google spam penalties, and lets you safely scale cold email outreach.',
+      image: `${SITE_ORIGIN}/blog/multi-inbox-rotation-guide.jpg`,
+      datePublished: '2026-10-19T12:00:00+05:30',
+      dateModified: '2026-10-19T12:00:00+05:30'
+    }),
+    prerenderHtml: buildPrerenderShell(`
+      <article>
+        <header>
+          <h1>Multi-Inbox Cold Email Rotation: How to Scale Outreach Without Spam Filters</h1>
+          <p>Learn how horizontal scaling across multiple secondary Google Workspace accounts protects domain reputation, prevents Google spam penalties, and maintains 98%+ primary inbox placement.</p>
+        </header>
+        <section>
+          <h2>Horizontal Scaling vs. Vertical Scaling</h2>
+          <p>Sending 300+ emails daily from one address triggers spam filters. Horizontal rotation distributes 30-40 emails per inbox across 5-10 secondary mailboxes with randomized 45-150 second jitter delays and mandatory SPF, DKIM, and DMARC records.</p>
+          <p>Pair inbox rotation with our <a href="/blog/cold-email-deliverability-checklist">15-point deliverability checklist</a> and <a href="/free-tools/email-finder">Free B2B Email Finder</a>.</p>
+        </section>
+      </article>
+    `)
+  },
+  '/blog/best-free-cold-email-software': {
+    title: 'Best Free Cold Email Software in 2026 — AutoMindz vs Instantly',
+    description: 'Looking for free cold email software? AutoMindz offers AI personalization, follow-up automation & 50 free emails/day. The affordable Instantly alternative.',
+    canonical: `${SITE_ORIGIN}/blog/best-free-cold-email-software`,
+    type: 'article',
+    image: DEFAULT_IMAGE,
+    schema: buildArticleSchema({
+      url: `${SITE_ORIGIN}/blog/best-free-cold-email-software`,
+      headline: 'Best Free Cold Email Software in 2026: Why Agencies Are Switching to AutoMindz',
+      description: 'Looking for free cold email software? AutoMindz offers AI personalization, follow-up automation & 50 free emails/day. The affordable Instantly alternative.',
+      datePublished: '2026-01-01T08:00:00+08:00',
+      dateModified: '2026-11-28T00:00:00+00:00',
+      authorName: 'AutoMindz Digital Labs'
+    }),
+    prerenderHtml: buildPrerenderShell(`
+      <article>
+        <header>
+          <h1>Best Free Cold Email Software in 2026: Why Agencies Are Switching to AutoMindz</h1>
+          <p>This guide breaks down what to look for in free cold email tools, compares leading platforms including Instantly and Lemlist, and explains why outreach teams use AutoMindz.</p>
+        </header>
+        <section>
+          <h2>What Makes Good Cold Email Software?</h2>
+          <p>AI-powered personalization via Google Gemini, native follow-up threading with instant reply auto-stop, built-in <a href="/free-tools/email-finder">website email scraping</a>, and multi-inbox rotation without steep per-seat licenses.</p>
+          <p>Compare full startup stacks in our <a href="/blog/best-cold-email-tools-for-startups">Best Cold Email Tools for Startups</a> guide.</p>
+        </section>
+      </article>
+    `)
+  },
+  '/blog/deliverability-hacks': {
+    title: '12 Deliverability Hacks to Bypass Gmail Spam Filters | AutoMindz',
+    description: 'Stop landing in the spam folder. Learn the 12 proven deliverability hacks that experts use to reach the primary inbox in 2026.',
+    canonical: `${SITE_ORIGIN}/blog/deliverability-hacks`,
+    type: 'article',
+    image: DEFAULT_IMAGE,
+    schema: buildArticleSchema({
+      url: `${SITE_ORIGIN}/blog/deliverability-hacks`,
+      headline: "12 Deliverability Hacks to Bypass Gmail's Spam Filters in 2026",
+      description: 'Stop landing in the spam folder. Learn the 12 proven deliverability hacks that experts use to reach the primary inbox in 2026.',
+      datePublished: '2026-03-01T08:00:00+00:00',
+      dateModified: '2026-11-28T00:00:00+00:00',
+      authorName: 'AutoMindz Digital Labs'
+    }),
+    prerenderHtml: buildPrerenderShell(`
+      <article>
+        <header>
+          <h1>12 Deliverability Hacks to Bypass Gmail's Spam Filters in 2026</h1>
+          <p>If your cold emails are landing in spam, your copy doesn't matter. Here are 12 technical and strategic hacks to land in the primary inbox.</p>
+        </header>
+        <section>
+          <h2>Key Deliverability Rules</h2>
+          <p>Setup SPF, 2048-bit DKIM, and DMARC with strict alignment. Warm up secondary domains for 21 days. Cap daily volume at 35-45 emails per inbox, inject randomized jitter, thread follow-ups, and use custom CNAME tracking domains.</p>
+          <p>See also: <a href="/blog/cold-email-deliverability-checklist">Cold Email Deliverability Checklist</a> and <a href="/blog/ai-cold-email-outreach-complete-guide">AI Cold Email Guide</a>.</p>
+        </section>
+      </article>
+    `)
   },
   '/blog/solve-b2b-sales-droughts': {
-    title: 'How to Solve B2B Sales Droughts with Cold Outreach',
+    title: 'How to Solve B2B Sales Droughts with Cold Outreach | AutoMindz',
     description: 'Struggling with an empty pipeline? Learn how to solve B2B sales droughts by implementing an automated, high-volume cold email outreach system.',
-    canonical: 'https://automindzdigitallabs.online/blog/solve-b2b-sales-droughts',
-    prerenderHtml: `
-      <article style="max-width: 900px; margin: 0 auto; padding: 2rem 1rem;">
+    canonical: `${SITE_ORIGIN}/blog/solve-b2b-sales-droughts`,
+    type: 'article',
+    image: DEFAULT_IMAGE,
+    schema: buildArticleSchema({
+      url: `${SITE_ORIGIN}/blog/solve-b2b-sales-droughts`,
+      headline: 'How to Solve B2B Sales Droughts with Automated Cold Outreach',
+      description: 'Struggling with an empty pipeline? Learn how to solve B2B sales droughts by implementing an automated, high-volume cold email outreach system.',
+      datePublished: '2026-02-15T08:00:00+00:00',
+      dateModified: '2026-11-28T00:00:00+00:00',
+      authorName: 'AutoMindz Digital Labs'
+    }),
+    prerenderHtml: buildPrerenderShell(`
+      <article>
         <header>
           <h1>How to Solve B2B Sales Droughts with Automated Cold Outreach</h1>
           <p>If your pipeline dries up at the end of the quarter, you are relying too much on unpredictable referrals. Here is the engineering guide to a predictable outbound engine.</p>
         </header>
         <section>
           <h2>The 4-Step Outbound Architecture to Eradicate Pipeline Dry Spells</h2>
-          <p>1. Laser-Focused TAM Extraction. 2. Problem-Agitate-Solve Copywriting. 3. Multi-Inbox Domain Rotation. 4. Automated Threaded Follow-Up Sequences.</p>
+          <ol>
+            <li>Laser-Focused TAM Extraction via our <a href="/free-tools/email-finder">Free B2B Email Finder</a>.</li>
+            <li>Problem-Agitate-Solve (PAS) Copywriting (<a href="/blog/how-to-write-cold-emails-that-get-replies">Cold Email Templates</a>).</li>
+            <li>Multi-Inbox Domain Rotation (<a href="/blog/cold-email-deliverability-checklist">Deliverability Checklist</a>).</li>
+            <li>Automated Threaded Follow-Up Sequences with Instant Reply Detection.</li>
+          </ol>
         </section>
       </article>
-    `
+    `)
   },
   '/blog/escaping-spam-folder': {
-    title: 'Escaping the Spam Folder: Domain Reputation Guide',
-    description: 'Is your company\'s email landing in the spam folder? Learn how to diagnose ISP spam penalties, fix DNS authentication, and restore sender reputation.',
-    canonical: 'https://automindzdigitallabs.online/blog/escaping-spam-folder',
-    prerenderHtml: `
-      <article style="max-width: 900px; margin: 0 auto; padding: 2rem 1rem;">
+    title: 'Escaping the Spam Folder: Domain Reputation Guide | AutoMindz',
+    description: "Is your company's email landing in the spam folder? Learn how to diagnose ISP spam penalties, fix DNS authentication, and restore sender reputation.",
+    canonical: `${SITE_ORIGIN}/blog/escaping-spam-folder`,
+    type: 'article',
+    image: DEFAULT_IMAGE,
+    schema: buildArticleSchema({
+      url: `${SITE_ORIGIN}/blog/escaping-spam-folder`,
+      headline: 'Escaping the Spam Folder: The Technical Guide to Email Reputation & Primary Inbox Placement',
+      description: "Is your company's email landing in the spam folder? Learn how to diagnose ISP spam penalties, fix DNS authentication, and restore sender reputation.",
+      datePublished: '2026-02-20T08:00:00+00:00',
+      dateModified: '2026-11-28T00:00:00+00:00',
+      authorName: 'AutoMindz Digital Labs'
+    }),
+    prerenderHtml: buildPrerenderShell(`
+      <article>
         <header>
           <h1>Escaping the Spam Folder: The Technical Guide to Domain Reputation</h1>
           <p>Here is the exact diagnostic roadmap to identify ISP blacklists, repair DNS authentication, and permanently re-enter the primary inbox.</p>
         </header>
         <section>
           <h2>The 14-Day Emergency Quarantine Protocol</h2>
-          <p>Phase 1: Complete Outreach Freeze (Days 1-3). Phase 2: DNS Hardening & Alignment (Days 4-5). Phase 3: Peer-to-Peer Warmup Rehabilitation (Days 6-14).</p>
+          <p>Phase 1: Complete Outreach Freeze (Days 1-3). Phase 2: Full DNS Hardening &amp; SPF/DKIM/DMARC Alignment (Days 4-5). Phase 3: Peer-to-Peer Warmup Rehabilitation (Days 6-14) paired with <a href="/blog/multi-inbox-cold-email-rotation">horizontal multi-inbox rotation</a>.</p>
         </section>
       </article>
-    `
+    `)
   },
-  '/blog/deliverability-hacks': {
-    title: '12 Deliverability Hacks to Bypass Gmail Spam Filters',
-    description: 'Stop landing in the spam folder. Learn the 12 proven deliverability hacks that experts use to reach the primary inbox in 2026.',
-    canonical: 'https://automindzdigitallabs.online/blog/deliverability-hacks',
-    prerenderHtml: `
-      <article style="max-width: 900px; margin: 0 auto; padding: 2rem 1rem;">
-        <header>
-          <h1>12 Deliverability Hacks to Bypass Gmail\'s Spam Filters in 2026</h1>
-          <p>If your cold emails are landing in spam, your copy doesn\'t matter. Here are 12 technical and strategic hacks to get into the primary inbox.</p>
-        </header>
-        <section>
-          <h2>Key Deliverability Rules</h2>
-          <p>Setup SPF, DKIM, and DMARC correctly. Warm up domains for 21 days. Cap daily volume at 35-45 emails per inbox. Avoid spam trigger words and tracking pixels on cold touchpoints.</p>
-        </section>
-      </article>
-    `
-  },
-  '/blog/best-free-cold-email-software': {
-    title: 'Best Free Cold Email Software in 2026 — AutoMindz vs Instantly',
-    description: 'Looking for free cold email software? AutoMindz offers AI personalization, follow-up automation & 50 free emails/day. The affordable Instantly alternative.',
-    canonical: 'https://automindzdigitallabs.online/blog/best-free-cold-email-software',
-    prerenderHtml: `
-      <article style="max-width: 900px; margin: 0 auto; padding: 2rem 1rem;">
-        <header>
-          <h1>Best Free Cold Email Software in 2026: Why Agencies Are Switching to AutoMindz</h1>
-          <p>This guide breaks down what to look for in free cold email tools, compares leading platforms, and explains why outreach teams are switching to AutoMindz.</p>
-        </header>
-        <section>
-          <h2>What Makes Good Cold Email Software?</h2>
-          <p>AI-powered personalization, native follow-up threading, built-in email scraping, and multi-inbox rotation without steep per-seat licenses.</p>
-        </section>
-      </article>
-    `
-  },
-  '/free-tools': {
-    title: 'Free B2B Outreach & Lead Generation Tools | AutoMindz',
-    description: 'Explore free B2B growth and cold outreach tools by AutoMindz. Extract verified business emails from websites, audit email deliverability, and scale sales pipeline.',
-    canonical: 'https://automindzdigitallabs.online/free-tools',
-    prerenderHtml: `
-      <main style="max-width: 1100px; margin: 0 auto; padding: 2rem 1rem;">
-        <header>
-          <h1>Free B2B Outreach & Lead Generation Tools</h1>
-          <p>Discover verified decision-maker emails, audit cold email deliverability, and optimize conversion rates. Free forever with zero sign-in required.</p>
-        </header>
-        <section>
-          <h2>Available Free Outbound Tools</h2>
+  '/privacy-policy': {
+    title: 'Privacy Policy | AutoMindz',
+    description: 'Learn how AutoMindz protects your personal data, handles Google OAuth credentials, and secures your email outreach campaigns.',
+    canonical: `${SITE_ORIGIN}/privacy-policy`,
+    type: 'website',
+    image: DEFAULT_IMAGE,
+    schema: {
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      name: 'Privacy Policy | AutoMindz',
+      url: `${SITE_ORIGIN}/privacy-policy`,
+      description: 'Learn how AutoMindz protects your personal data, handles Google OAuth credentials, and secures your email outreach campaigns.'
+    },
+    prerenderHtml: buildPrerenderShell(`
+      <main>
+        <article>
+          <h1>Privacy Policy</h1>
+          <p>Effective Date: March 10, 2026 — How AutoMindz Digital Labs collects, processes, encrypts, and protects your account and Google OAuth2 credentials.</p>
+          <h2>Key Privacy &amp; Security Commitments</h2>
           <ul>
-            <li><a href="/free-tools/email-finder"><strong>Free B2B Email Finder:</strong> Autonomous web crawler to extract verified corporate emails, phone numbers, and social handles directly from company websites.</a></li>
-            <li><a href="/blog/how-to-write-cold-emails-that-get-replies"><strong>AI Cold Email Subject Line Scorer:</strong> Analyze subject lines against 250+ spam triggers and psychological curiosity frameworks.</a></li>
-            <li><a href="/blog/cold-email-deliverability-checklist"><strong>Email Deliverability & DNS Auditor:</strong> Step-by-step SPF, DKIM, DMARC, and custom tracking domain configuration checklist.</a></li>
+            <li><strong>Google API Limited Use Compliance:</strong> AutoMindz's use of Gmail API data adheres strictly to the Google API Services User Data Policy.</li>
+            <li><strong>AES-256 Encryption at Rest:</strong> OAuth access and refresh tokens are encrypted with AES-256 prior to MongoDB Atlas storage.</li>
+            <li><strong>User Rights &amp; Controls:</strong> Access, correct, export, or delete your data at any time by contacting automindzdigitallabs@gmail.com.</li>
           </ul>
-        </section>
+        </article>
       </main>
-    `
+    `)
   },
-  '/free-tools/email-finder': {
-    title: 'Free B2B Email Finder — Extract Business Emails from Websites | AutoMindz',
-    description: 'Free B2B Email Finder by AutoMindz. Extract verified business emails, direct contact details, phone numbers, and social profiles directly from any website in seconds.',
-    canonical: 'https://automindzdigitallabs.online/free-tools/email-finder',
-    prerenderHtml: `
-      <main style="max-width: 1100px; margin: 0 auto; padding: 2rem 1rem;">
-        <header>
-          <h1>Free B2B Email Finder — Extract Verified Emails from Any Website</h1>
-          <p>Enter any company domain or website URL to extract verified business emails, phone numbers, and social profiles in seconds without paying for expensive credits or stale databases.</p>
-        </header>
-        <section>
-          <h2>How Autonomous Website Crawling Works</h2>
-          <p>Our autonomous web crawling engine navigates key discovery paths including /contact, /about, /team, and /editorial. It decrypts Cloudflare XOR email tokens and extracts verified corporate contacts directly published by the company.</p>
-        </section>
-        <section>
-          <h2>Live Website Scraping vs. Stale Databases</h2>
-          <p>Static B2B databases suffer 30%+ annual decay as employees change jobs. Live website crawling guarantees fresh, working contact details with less than 1.5% bounce rates.</p>
-        </section>
-        <section>
-          <h2>Frequently Asked Questions</h2>
-          <dl>
-            <dt>How does the Free B2B Email Finder work?</dt>
-            <dd>Our crawler inspects published contact pages, team directories, and legal disclosures on the target domain, decrypting protected mailto links in real-time.</dd>
-            <dt>Is this email finder completely free?</dt>
-            <dd>Yes, our online public email finder is 100% free with no credit card or account registration required.</dd>
-          </dl>
-        </section>
+  '/terms': {
+    title: 'Terms and Conditions | AutoMindz',
+    description: 'Read the AutoMindz Terms and Conditions to understand the rules and guidelines for using our email outreach platform.',
+    canonical: `${SITE_ORIGIN}/terms`,
+    type: 'website',
+    image: DEFAULT_IMAGE,
+    schema: {
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      name: 'Terms and Conditions | AutoMindz',
+      url: `${SITE_ORIGIN}/terms`,
+      description: 'Read the AutoMindz Terms and Conditions to understand the rules and guidelines for using our email outreach platform.'
+    },
+    prerenderHtml: buildPrerenderShell(`
+      <main>
+        <article>
+          <h1>Terms &amp; Conditions</h1>
+          <p>Effective Date: March 10, 2026 — Terms governing access to and acceptable use of AutoMindz Digital Labs' AI email outreach and B2B contact finder services.</p>
+          <h2>Core Platform Terms</h2>
+          <ul>
+            <li><strong>Permitted B2B Outreach:</strong> Users must comply with CAN-SPAM, GDPR, CASL, and Google Gmail Program Policies.</li>
+            <li><strong>Google OAuth2 &amp; Gmail API Usage:</strong> Users authorize AutoMindz solely to send and manage campaigns they explicitly configure.</li>
+            <li><strong>Anti-Spam &amp; Opt-Out Compliance:</strong> All commercial outreach must honor unsubscribe requests promptly.</li>
+          </ul>
+        </article>
       </main>
-    `
+    `)
   }
 };
 
+const PRIVATE_OR_AUTH_EXACT = new Set([
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/auth/google/success',
+  '/dashboard',
+  '/pipeline',
+  '/campaigns',
+  '/compose',
+  '/contacts',
+  '/suppression',
+  '/sequences',
+  '/inbox',
+  '/tools',
+  '/finder',
+  '/analytics',
+  '/accounts',
+  '/settings',
+  '/billing',
+  '/team-reports',
+  '/templates',
+  '/smart-lists',
+  '/links',
+  '/team',
+  '/tasks',
+  '/activity',
+  '/seo',
+  '/admin'
+]);
+
+const PRIVATE_OR_AUTH_PREFIXES = ['/verify/', '/reset-password/', '/campaigns/', '/contacts/'];
+
+export function isPrivateOrAuthRoute(rawPath) {
+  const normalized = normalizeRoutePath(rawPath);
+  if (PRIVATE_OR_AUTH_EXACT.has(normalized)) return true;
+  return PRIVATE_OR_AUTH_PREFIXES.some((prefix) => normalized.startsWith(prefix));
+}
+
+function replaceMetaTag(html, attrName, attrVal, newContent) {
+  const safeVal = escapeHtmlAttr(newContent);
+  const pattern = new RegExp(
+    `<meta\\s+[^>]*${attrName}=["']${attrVal}["'][^>]*\\/?>`,
+    'i'
+  );
+  if (pattern.test(html)) {
+    const tagAttr = attrName === 'property' ? 'property' : 'name';
+    return html.replace(pattern, () => `<meta ${tagAttr}="${attrVal}" content="${safeVal}" />`);
+  }
+  return html;
+}
+
 /**
- * Injects prerendered title, meta description, canonical, and HTML into index.html
+ * Injects prerendered title, meta description, canonical, OG/Twitter tags,
+ * robots directives, structured data, and semantic HTML into index.html.
  */
 export function injectPrerenderHtml(htmlContent, routePath) {
-  const pageMeta = PRERENDER_PAGES[routePath];
+  const normalized = normalizeRoutePath(routePath);
+  const pageMeta = PRERENDER_PAGES[normalized];
   if (!pageMeta) {
     return htmlContent;
   }
 
   let injected = htmlContent;
 
-  // Replace <title>
   if (pageMeta.title) {
-    injected = injected.replace(/<title>.*?<\/title>/i, `<title>${pageMeta.title}</title>`);
+    const safeTitle = escapeHtmlAttr(pageMeta.title);
+    injected = injected.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${safeTitle}</title>`);
+    injected = replaceMetaTag(injected, 'property', 'og:title', pageMeta.title);
+    injected = replaceMetaTag(injected, 'name', 'twitter:title', pageMeta.title);
+    injected = replaceMetaTag(injected, 'property', 'og:image:alt', pageMeta.title);
   }
 
-  // Replace meta description
   if (pageMeta.description) {
-    injected = injected.replace(
-      /<meta\s+name=["']description["']\s+content=["'].*?["']\s*\/?>/i,
-      `<meta name="description" content="${pageMeta.description}" />`
-    );
+    injected = replaceMetaTag(injected, 'name', 'description', pageMeta.description);
+    injected = replaceMetaTag(injected, 'property', 'og:description', pageMeta.description);
+    injected = replaceMetaTag(injected, 'name', 'twitter:description', pageMeta.description);
   }
 
-  // Replace canonical link
+  if (pageMeta.type) {
+    injected = replaceMetaTag(injected, 'property', 'og:type', pageMeta.type);
+  }
+
   if (pageMeta.canonical) {
+    const safeCanon = escapeHtmlAttr(pageMeta.canonical);
     injected = injected.replace(
-      /<link\s+rel=["']canonical["']\s+href=["'].*?["']\s*\/?>/i,
-      `<link rel="canonical" href="${pageMeta.canonical}" />`
+      /<link\s+rel=["']canonical["'][^>]*\/?>/i,
+      () => `<link rel="canonical" href="${safeCanon}" />`
+    );
+    injected = replaceMetaTag(injected, 'property', 'og:url', pageMeta.canonical);
+  }
+
+  const ogImg = pageMeta.image || DEFAULT_IMAGE;
+  injected = replaceMetaTag(injected, 'property', 'og:image', ogImg);
+  injected = replaceMetaTag(injected, 'name', 'twitter:image', ogImg);
+
+  if (pageMeta.schema) {
+    const serialized = JSON.stringify(pageMeta.schema).replace(/<\/script/gi, '<\\/script');
+    injected = injected.replace(
+      /<script\s+type=["']application\/ld\+json["'][\s\S]*?<\/script>/i,
+      () => `<script type="application/ld+json">${serialized}</script>`
     );
   }
 
-  // Inject semantic HTML content inside <div id="root"></div>
   if (pageMeta.prerenderHtml) {
     injected = injected.replace(
       /<div\s+id=["']root["']>\s*<\/div>/i,
-      `<div id="root">${pageMeta.prerenderHtml}</div>`
+      () => `<div id="root">${pageMeta.prerenderHtml}</div>`
     );
   }
 
   return injected;
 }
 
+/**
+ * Strips canonical/index signals and injects noindex, nofollow for auth/private SPA routes.
+ */
+export function injectNoIndexHtml(htmlContent, routePath) {
+  const normalized = normalizeRoutePath(routePath);
+  const titleMap = {
+    '/login': 'Login | AutoMindz',
+    '/register': 'Create Account | AutoMindz',
+    '/forgot-password': 'Forgot Password | AutoMindz',
+    '/auth/google/success': 'Sign In | AutoMindz'
+  };
+  const pageTitle = titleMap[normalized] || 'Workspace | AutoMindz';
+
+  let injected = htmlContent;
+  injected = injected.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${escapeHtmlAttr(pageTitle)}</title>`);
+  injected = replaceMetaTag(injected, 'name', 'robots', 'noindex, nofollow');
+  injected = replaceMetaTag(injected, 'name', 'googlebot', 'noindex, nofollow');
+  injected = replaceMetaTag(injected, 'name', 'bingbot', 'noindex, nofollow');
+  injected = injected.replace(/<link\s+rel=["']canonical["'][^>]*\/?>\s*/i, '');
+  injected = injected.replace(/<script\s+type=["']application\/ld\+json["'][\s\S]*?<\/script>\s*/i, '');
+  return injected;
+}
+
+/**
+ * Injects 404 Page Not Found semantic HTML + noindex, nofollow metadata.
+ */
+export function injectNotFoundHtml(htmlContent, routePath) {
+  let injected = injectNoIndexHtml(htmlContent, routePath);
+  injected = injected.replace(/<title>[\s\S]*?<\/title>/i, () => '<title>Page Not Found | AutoMindz</title>');
+  injected = replaceMetaTag(injected, 'name', 'description', 'The requested page could not be found on AutoMindz.');
+  const notFoundHtml = buildPrerenderShell(`
+    <main>
+      <h1>404 — Page Not Found</h1>
+      <p>The URL you requested does not exist or has moved. Return to the homepage, free tools, or blog.</p>
+      <ul>
+        <li><a href="/">AutoMindz Homepage</a></li>
+        <li><a href="/free-tools/email-finder">Free B2B Email Finder</a></li>
+        <li><a href="/blog">Cold Email &amp; Outreach Blog</a></li>
+      </ul>
+    </main>
+  `);
+  injected = injected.replace(
+    /<div\s+id=["']root["']>\s*<\/div>/i,
+    () => `<div id="root">${notFoundHtml}</div>`
+  );
+  return injected;
+}

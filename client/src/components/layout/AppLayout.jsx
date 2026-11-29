@@ -8,6 +8,7 @@ import ProfileDropdown from './ProfileDropdown';
 import NotificationCenter from '../NotificationCenter';
 import { Bell, MailOpen, MousePointerClick, MessageSquare, Menu, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
+import SEO from '../SEO.jsx';
 
 export default function AppLayout() {
     const { isAuthenticated, loading } = useAuth();
@@ -76,6 +77,7 @@ export default function AppLayout() {
 
     return (
         <div className="min-h-screen bg-surface-50 dark:bg-surface-950 transition-colors duration-300">
+            <SEO title="Workspace | AutoMindz" description="AutoMindz authenticated workspace" noIndex={true} />
             <Sidebar isOpen={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} />
             <main className="md:ml-64 relative flex flex-col min-h-screen transition-all duration-300">
                 {/* Mobile Top Bar */}

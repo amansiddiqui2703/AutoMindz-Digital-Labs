@@ -63,6 +63,7 @@ const BlogBestColdEmailToolsStartups = lazy(() => import('./pages/BlogBestColdEm
 const BlogColdEmailVsLinkedin = lazy(() => import('./pages/BlogColdEmailVsLinkedin'));
 const FreeTools = lazy(() => import('./pages/FreeTools'));
 const FreeEmailFinder = lazy(() => import('./pages/FreeEmailFinder'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
 // Loading spinner for lazy-loaded routes
 function PageLoader() {
@@ -193,7 +194,7 @@ export default function App() {
                 <Route path="/seo" element={<SeoTools />} />
                 <Route path="/admin" element={<ProtectedRoute allowedRoles={['admin']}><Admin /></ProtectedRoute>} />
               </Route>
-              <Route path="*" element={<Navigate to="/" replace />} />
+              <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
           </ErrorBoundary>

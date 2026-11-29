@@ -297,6 +297,8 @@ export default function BlogTopLinkBuildingAgenciesIndia() {
                 title="Top 10 Link Building Agencies (2027 Review & Pricing) | Best Link Building Agency"
                 description="Looking for the best link building agency in 2027? In-depth review of the top 10 white hat link building companies, pricing models, DR 80+ editorial backlinks, and in-house outreach automation."
                 url="https://automindzdigitallabs.online/blog/top-link-building-agencies"
+                canonical="https://automindzdigitallabs.online/blog/top-link-building-agencies"
+                image="https://automindzdigitallabs.online/blog/top-link-building-agencies-india.svg"
                 keywords="best link building agency, top link building agencies, best link building agency 2027, link building services, white hat link building agency, best link building company, b2b link building, saas link building, high authority backlinks, blogger outreach services"
                 customSchema={schema}
             />

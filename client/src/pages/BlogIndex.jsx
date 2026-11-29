@@ -9,6 +9,7 @@ export default function BlogIndex() {
         title="Cold Email Outreach & B2B Lead Generation Blog | AutoMindz"
         description="Actionable strategies on B2B cold email outreach, best link building agency evaluations, BuzzStream & Brevo alternatives, multi-inbox deliverability, and sales automation."
         url="https://automindzdigitallabs.online/blog"
+        canonical="https://automindzdigitallabs.online/blog"
         customSchema={{
             "@context": "https://schema.org",
             "@type": "CollectionPage",
@@ -282,7 +283,7 @@ export default function BlogIndex() {
             <Link to="/blog/best-free-cold-email-software" className="group flex flex-col bg-white border border-slate-200 hover:border-blue-400 rounded-xl overflow-hidden shadow-xs hover:shadow-md transition-all">
                 <div className="h-48 overflow-hidden relative border-b border-slate-100">
                     <img
-                        src="/blog/free-cold-email-tools.jpg"
+                        src="/blog/best-cold-email-tools-startups.svg"
                         alt="Best Free Cold Email Software Comparison"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
@@ -314,7 +315,7 @@ export default function BlogIndex() {
             <Link to="/blog/deliverability-hacks" className="group flex flex-col bg-white border border-slate-200 hover:border-blue-400 rounded-xl overflow-hidden shadow-xs hover:shadow-md transition-all">
                 <div className="h-48 overflow-hidden relative border-b border-slate-100">
                     <img
-                        src="/blog/deliverability-hacks.jpg"
+                        src="/blog/cold-email-deliverability-checklist.svg"
                         alt="Cold Email Deliverability Hacks"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
@@ -346,7 +347,7 @@ export default function BlogIndex() {
             <Link to="/blog/solve-b2b-sales-droughts" className="group flex flex-col bg-white border border-slate-200 hover:border-blue-400 rounded-xl overflow-hidden shadow-xs hover:shadow-md transition-all">
                 <div className="h-48 overflow-hidden relative border-b border-slate-100">
                     <img
-                        src="/blog/sales-droughts.jpg"
+                        src="/blog/ai-cold-email-outreach-guide.svg"
                         alt="Solve B2B Sales Droughts"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
@@ -378,7 +379,7 @@ export default function BlogIndex() {
             <Link to="/blog/escaping-spam-folder" className="group flex flex-col bg-white border border-slate-200 hover:border-blue-400 rounded-xl overflow-hidden shadow-xs hover:shadow-md transition-all">
                 <div className="h-48 overflow-hidden relative border-b border-slate-100">
                     <img
-                        src="/blog/spam-folder-recovery.jpg"
+                        src="/blog/multi-inbox-rotation-guide.jpg"
                         alt="Escaping the Spam Folder"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />

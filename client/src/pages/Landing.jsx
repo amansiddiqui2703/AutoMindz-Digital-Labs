@@ -220,7 +220,8 @@ export default function Landing() {
             <SEO
                 title="AutoMindz — Enterprise AI Cold Email Outreach & Deliverability Platform"
                 description="Scale your B2B sales pipeline with AutoMindz. Multi-inbox Gmail rotation, Gemini AI personalization, automated follow-up sequences, and deep website email scraping."
-                url="https://automindzdigitallabs.online"
+                url="https://automindzdigitallabs.online/"
+                canonical="https://automindzdigitallabs.online/"
                 keywords="cold email outreach, B2B cold email software, multi-inbox rotation, BuzzStream alternative, Brevo alternative, link building outreach, automated follow-ups, B2B email finder"
                 customSchema={structuredData}
             />
@@ -955,6 +956,21 @@ export default function Landing() {
                                         Cold Email vs LinkedIn Outreach
                                     </Link>
                                 </li>
+                                <li>
+                                    <Link to="/blog/ai-cold-email-outreach-strategy" className="hover:text-blue-600 transition-colors">
+                                        AI Cold Email Strategy
+                                    </Link>
+                                </li>
+                                <li>
+                                    <Link to="/blog/how-to-find-business-emails-from-website" className="hover:text-blue-600 transition-colors">
+                                        How to Find Business Emails
+                                    </Link>
+                                </li>
+                                <li>
+                                    <Link to="/blog/multi-inbox-cold-email-rotation" className="hover:text-blue-600 transition-colors">
+                                        Multi-Inbox Cold Email Rotation
+                                    </Link>
+                                </li>
                             </ul>
                         </div>
 
@@ -968,6 +984,11 @@ export default function Landing() {
                                     </Link>
                                 </li>
                                 <li>
+                                    <Link to="/blog/guest-posting-and-content-writing-firms" className="hover:text-blue-600 transition-colors">
+                                        Guest Posting & Content Firms
+                                    </Link>
+                                </li>
+                                <li>
                                     <Link to="/blog/buzzstream-alternative-cold-outreach-link-building" className="hover:text-blue-600 transition-colors">
                                         BuzzStream Alternative for Outreach
                                     </Link>
@@ -975,6 +996,16 @@ export default function Landing() {
                                 <li>
                                     <Link to="/blog/brevo-alternative-cold-email-outreach" className="hover:text-blue-600 transition-colors">
                                         Brevo Alternative for Cold Email
+                                    </Link>
+                                </li>
+                                <li>
+                                    <Link to="/blog/best-free-cold-email-software" className="hover:text-blue-600 transition-colors">
+                                        Best Free Cold Email Software
+                                    </Link>
+                                </li>
+                                <li>
+                                    <Link to="/blog/deliverability-hacks" className="hover:text-blue-600 transition-colors">
+                                        12 Email Deliverability Hacks
                                     </Link>
                                 </li>
                                 <li>
@@ -994,6 +1025,16 @@ export default function Landing() {
                         <div>
                             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 mb-3">Free Tools & Platform</h4>
                             <ul className="space-y-2 text-xs text-slate-600">
+                                <li>
+                                    <a href="#features" className="hover:text-blue-600 transition-colors">
+                                        Platform Features
+                                    </a>
+                                </li>
+                                <li>
+                                    <a href="#pricing" className="hover:text-blue-600 transition-colors">
+                                        Pricing Plans
+                                    </a>
+                                </li>
                                 <li>
                                     <Link to="/free-tools/email-finder" className="text-blue-600 hover:text-blue-700 font-semibold transition-colors">
                                         Free B2B Email Finder
@@ -1041,9 +1082,9 @@ export default function Landing() {
                     <div className="pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-3">
                         <p>AutoMindz Digital Labs — Next-Gen B2B Email Deliverability & Outbound Automation</p>
                         <div className="flex items-center gap-4">
-                            <Link to="/sitemap.xml" className="hover:text-blue-600 transition-colors">XML Sitemap</Link>
-                            <Link to="/robots.txt" className="hover:text-blue-600 transition-colors">Robots.txt</Link>
-                            <Link to="/llms.txt" className="hover:text-blue-600 transition-colors">LLMs.txt</Link>
+                            <a href="/sitemap.xml" className="hover:text-blue-600 transition-colors">XML Sitemap</a>
+                            <a href="/robots.txt" className="hover:text-blue-600 transition-colors">Robots.txt</a>
+                            <a href="/llms.txt" className="hover:text-blue-600 transition-colors">LLMs.txt</a>
                         </div>
                     </div>
                 </div>

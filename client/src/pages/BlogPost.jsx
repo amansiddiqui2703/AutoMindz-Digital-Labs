@@ -47,7 +47,7 @@ export default function BlogPost() {
                 "headline": "Best Free Cold Email Software in 2026: Why Agencies Are Switching to AutoMindz",
                 "description": "Looking for free cold email software? AutoMindz offers AI personalization, follow-up automation & 50 free emails/day. The affordable Instantly alternative.",
                 "author": { "@type": "Organization", "name": "AutoMindz Digital Labs", "url": "https://automindzdigitallabs.online" },
-                "publisher": { "@type": "Organization", "name": "AutoMindz Digital Labs", "logo": { "@type": "ImageObject", "url": "https://automindzdigitallabs.online/logo192.png" } },
+                "publisher": { "@type": "Organization", "name": "AutoMindz Digital Labs", "logo": { "@type": "ImageObject", "url": "https://automindzdigitallabs.online/og-image.jpg" } },
                 "datePublished": "2026-01-01T08:00:00+08:00",
                 "dateModified": "2026-11-28T00:00:00+00:00",
                 "mainEntityOfPage": CANONICAL_URL,
@@ -174,7 +174,7 @@ export default function BlogPost() {
                                 Jumping between four different browser tabs—one to find contacts, one to verify MX records, another to draft copy, and a fourth to track leads—wastes dozens of hours every month.
                             </p>
                             <p className="text-slate-600 text-base leading-relaxed">
-                                AutoMindz integrates a native <Link to="/finder" className="text-blue-600 font-semibold underline">B2B Website Email Scraper</Link> directly within your dashboard. Enter prospect websites, extract verified decision-maker emails, and enroll them into automated sequences in a single click.
+                                AutoMindz integrates a native <Link to="/free-tools/email-finder" className="text-blue-600 font-semibold underline">B2B Website Email Scraper</Link> directly within your dashboard. Enter prospect websites, extract verified decision-maker emails, and enroll them into automated sequences in a single click.
                             </p>
                         </div>
                     </div>

@@ -113,7 +113,7 @@ export default function BlogColdEmailVsLinkedin() {
                     'name': 'AutoMindz Digital Labs',
                     'logo': {
                         '@type': 'ImageObject',
-                        'url': 'https://automindzdigitallabs.online/logo192.png'
+                        'url': 'https://automindzdigitallabs.online/og-image.jpg'
                     }
                 },
                 'datePublished': '2026-11-28T00:00:00+00:00',

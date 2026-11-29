@@ -29,7 +29,7 @@ export default function BlogMultiInbox() {
                 "name": "AutoMindz Digital Labs",
                 "logo": {
                     "@type": "ImageObject",
-                    "url": "https://automindzdigitallabs.online/logo.png"
+                    "url": "https://automindzdigitallabs.online/og-image.jpg"
                 }
             },
             "datePublished": "2026-10-19T12:00:00+05:30",
@@ -191,7 +191,7 @@ export default function BlogMultiInbox() {
             Connecting Your Inboxes in AutoMindz
           </h2>
           <p>
-            Connecting multiple Google Workspace or Gmail accounts in AutoMindz takes less than 60 seconds. Simply visit your <Link to="/accounts" className="text-blue-600 font-bold hover:underline">multi-Gmail account connection settings</Link>, authenticate with Google OAuth2 with one click, and set your desired daily send limits.
+            Connecting multiple Google Workspace or Gmail accounts in AutoMindz takes less than 60 seconds. Simply visit your <Link to="/register" className="text-blue-600 font-bold hover:underline">multi-Gmail account connection settings</Link>, authenticate with Google OAuth2 with one click, and set your desired daily send limits.
           </p>
           <p>
             Our intelligent load balancer takes care of the rest, automatically distributing campaign queues evenly across all active accounts.
@@ -261,7 +261,7 @@ export default function BlogMultiInbox() {
           <div className="flex gap-6">
             <Link to="/" className="hover:text-blue-600 transition-colors">Home</Link>
             <Link to="/blog" className="hover:text-blue-600 transition-colors">Blog</Link>
-            <Link to="/email-finder" className="hover:text-blue-600 transition-colors">Email Finder</Link>
+            <Link to="/free-tools/email-finder" className="hover:text-blue-600 transition-colors">Email Finder</Link>
             <Link to="/register" className="hover:text-blue-600 transition-colors">Start Free</Link>
           </div>
         </div>

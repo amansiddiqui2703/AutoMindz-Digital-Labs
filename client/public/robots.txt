@@ -1,10 +1,13 @@
-User-agent: *
-Allow: /
-Disallow: /admin
-Disallow: /api
-Disallow: /dashboard
-
 User-agent: Googlebot
+Allow: /
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /admin
+
+User-agent: Googlebot-Image
+Allow: /
+
+User-agent: Googlebot-News
 Allow: /
 
 User-agent: Bingbot
@@ -24,5 +27,11 @@ Allow: /
 
 User-agent: Google-Extended
 Allow: /
+
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /admin
 
 Sitemap: https://automindzdigitallabs.online/sitemap.xml

@@ -29,7 +29,7 @@ export default function BlogAiOutreach() {
                 "name": "AutoMindz Digital Labs",
                 "logo": {
                     "@type": "ImageObject",
-                    "url": "https://automindzdigitallabs.online/logo192.png"
+                    "url": "https://automindzdigitallabs.online/og-image.jpg"
                 }
             },
             "datePublished": "2026-10-19T11:00:00+05:30",
@@ -141,7 +141,7 @@ export default function BlogAiOutreach() {
                 AutoMindz integrates Google's latest Gemini models directly into your campaign composer. Instead of hardcoding generic copy, you pass custom prompts that analyze recipient industry pain points, generating customized hooks on the fly.
             </p>
             <p>
-                Explore our library of <Link to="/templates" className="text-blue-600 font-bold hover:underline">proven B2B cold email templates</Link> designed specifically to guide AI engines toward punchy, conversational copy.
+                Explore our library of <Link to="/blog/how-to-write-cold-emails-that-get-replies" className="text-blue-600 font-bold hover:underline">proven B2B cold email templates</Link> designed specifically to guide AI engines toward punchy, conversational copy.
             </p>
 
             <h3 className="text-xl font-bold text-slate-900 mt-8 mb-2">Step 3: Native Follow-Up Threading</h3>

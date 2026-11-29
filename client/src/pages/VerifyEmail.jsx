@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../api/client';
 import { CheckCircle2, XCircle, Loader2, Zap } from 'lucide-react';
+import SEO from '../components/SEO.jsx';
 
 export default function VerifyEmail() {
     const { token } = useParams();
@@ -24,6 +25,7 @@ export default function VerifyEmail() {
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-surface-50 dark:bg-surface-950 px-4">
+            <SEO title="Verify Email | AutoMindz" description="Verify your AutoMindz email address." noIndex={true} />
             <div className="w-full max-w-md animate-in">
                 <div className="flex items-center gap-3 mb-8 justify-center">
                     <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary-500 to-accent-500 flex items-center justify-center">

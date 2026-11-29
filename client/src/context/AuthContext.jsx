@@ -8,7 +8,7 @@ export const useAuth = () => useContext(AuthContext);
 export function AuthProvider({ children }) {
     const [user, setUser] = useState(null);
     const [token, setToken] = useState(() => localStorage.getItem('automindz_token'));
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('automindz_token')));
 
     // FIX: Race condition - after login/register, we already have the user from API response.
     // Setting token triggers useEffect which calls /auth/me AGAIN (double fetch).
