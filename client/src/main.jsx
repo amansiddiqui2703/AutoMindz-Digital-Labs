@@ -20,6 +20,22 @@ if (import.meta.env.VITE_SENTRY_DSN) {
   });
 }
 
+// Switch non-blocking Google Fonts stylesheet to 'all' via JS listener instead of inline onload (CSP script-src-attr 'none')
+const googleFontsLink = document.getElementById('google-fonts-stylesheet');
+if (googleFontsLink) {
+  const activateGoogleFonts = () => {
+    if (googleFontsLink.media !== 'all') {
+      googleFontsLink.media = 'all';
+    }
+  };
+  if (googleFontsLink.sheet || document.readyState === 'complete') {
+    activateGoogleFonts();
+  } else {
+    googleFontsLink.addEventListener('load', activateGoogleFonts, { once: true });
+    window.addEventListener('load', activateGoogleFonts, { once: true });
+  }
+}
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <App />

@@ -88,17 +88,18 @@ router.get('/unsubscribe/:trackingId', async (req, res) => {
         <div class="card" id="content">
           <h2>Unsubscribe</h2>
           <p>Click below to unsubscribe from future emails.</p>
-          <button class="btn" onclick="doUnsubscribe()">Unsubscribe</button>
+          <button type="button" class="btn" id="unsubscribeBtn">Unsubscribe</button>
           <div id="trackingData" data-id="${escapeHtml(req.params.trackingId)}" style="display:none;"></div>
         </div>
         <script>
-          const trackingId = document.getElementById('trackingData').dataset.id;
+          const trackingId = document.getElementById('trackingData')?.dataset.id || '';
           async function doUnsubscribe() {
             try {
-              await fetch('/t/unsubscribe/' + encodeURIComponent(trackingId), { method: 'POST' });
+              const response = await fetch('/t/unsubscribe/' + encodeURIComponent(trackingId), { method: 'POST' }); if (!response.ok) throw new Error('Unsubscribe failed');
               document.getElementById('content').innerHTML = '<h2 class="success">✓ Unsubscribed</h2><p>You have been successfully unsubscribed.</p>';
             } catch { document.getElementById('content').innerHTML = '<h2>Error</h2><p>Please try again later.</p>'; }
           }
+          document.getElementById('unsubscribeBtn')?.addEventListener('click', doUnsubscribe);
         </script>
       </body>
       </html>
