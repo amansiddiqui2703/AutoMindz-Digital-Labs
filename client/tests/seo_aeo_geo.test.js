@@ -100,9 +100,13 @@ describe('SEO, AEO & GEO Verification Suite', () => {
     assert.ok(content.includes('rel="noopener"'), 'Listicle must contain do-follow links with rel="noopener"');
     assert.ok(!content.includes('rel="nofollow"'), 'Listicle must not add nofollow to agency links');
 
-    // Verify structured schemas
+    // Verify structured schemas & SEO competitiveness
     assert.ok(content.includes('"@type": "ItemList"'), 'Listicle must declare ItemList schema for Google ranking');
     assert.ok(content.includes('"@type": "FAQPage"'), 'Listicle must declare FAQPage schema for AEO');
+    assert.ok(content.includes('"@type": "BreadcrumbList"'), 'Listicle must declare BreadcrumbList schema');
+    assert.ok(!content.includes('"datePublished": "2027-01-15"'), 'Listicle must not declare future datePublished');
+    assert.ok(content.includes('<table'), 'Listicle must render quick comparison table for Featured Snippets');
+    assert.ok(content.includes('uSERP') && content.includes('Siege Media') && content.includes('LinkBuilder.io'), 'Listicle must include global benchmark coverage');
   });
 });
 

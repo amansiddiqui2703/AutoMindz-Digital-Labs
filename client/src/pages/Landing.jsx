@@ -632,13 +632,13 @@ export default function Landing() {
                     <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
                         <div className="max-w-2xl">
                             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-100 border border-blue-200 text-xs font-bold text-blue-800 uppercase tracking-wider mb-3">
-                                <Building2 className="w-3.5 h-3.5" /> Featured 2027 Industry Report
+                                <Building2 className="w-3.5 h-3.5" /> Featured 2026–2027 Industry Report
                             </div>
                             <h3 className="text-2xl md:text-3xl font-extrabold text-slate-950 tracking-tight">
                                 Top 10 Link Building Agencies (and How to Scale In-House)
                             </h3>
                             <p className="text-sm md:text-base text-slate-600 mt-2.5 leading-relaxed">
-                                Evaluating link building vendors or planning to bring blogger outreach in-house? Read our comprehensive 2027 review comparing the world's top 10 link building agencies, pricing models, and how to save $3,000+/month using automated cold outreach.
+                                Evaluating link building vendors or planning to bring blogger outreach in-house? Read our verified 2026–2027 review comparing top link building agencies, pricing per link, DR audits, and how to save $3,000+/month using automated cold outreach.
                             </p>
                         </div>
                         <div className="flex-shrink-0 w-full lg:w-auto">

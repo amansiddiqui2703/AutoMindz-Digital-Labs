@@ -37,12 +37,12 @@
   </g>
 
   <!-- Header Badge -->
-  <rect x="50" y="45" width="220" height="28" rx="14" fill="#eff6ff" opacity="0.95"/>
-  <text x="65" y="64" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" fill="#1d4ed8" letter-spacing="1">★ 2026 BENCHMARK REPORT</text>
+  <rect x="50" y="45" width="245" height="28" rx="14" fill="#eff6ff" opacity="0.95"/>
+  <text x="65" y="64" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" fill="#1d4ed8" letter-spacing="1">★ 2026–2027 BENCHMARK REPORT</text>
 
   <!-- Title & Subtitle -->
   <text x="50" y="115" font-family="Inter, system-ui, sans-serif" font-size="30" font-weight="800" fill="#ffffff">Top 10 Link Building Agencies</text>
-  <text x="50" y="152" font-family="Inter, system-ui, sans-serif" font-size="22" font-weight="700" fill="#93c5fd">Best Link Building Agency in India Audit</text>
+  <text x="50" y="152" font-family="Inter, system-ui, sans-serif" font-size="22" font-weight="700" fill="#93c5fd">Global White-Hat Link Building &amp; Pricing Audit</text>
 
   <!-- Comparison Visual Cards Container -->
   <g filter="url(#shadow)">
@@ -69,7 +69,7 @@
     <rect x="75" y="325" width="290" height="32" rx="8" fill="#f1f5f9"/>
     <text x="90" y="346" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600" fill="#334155">✓ Manual Pitching • Do-Follow Editorial Links</text>
 
-    <text x="75" y="380" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" fill="#2563eb">Explore Top 10 Indian Agencies Profiles →</text>
+    <text x="75" y="380" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" fill="#2563eb">Compare All Agencies, Pricing &amp; DR Metrics →</text>
   </g>
 
   <!-- Right Visual Card: In-House Automation Comparison -->

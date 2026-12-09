@@ -64,7 +64,7 @@ export default function BlogIndex() {
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                     <div className="absolute top-3 left-3 bg-blue-600 text-white text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded shadow-sm">
-                        2027 Audit Listicle
+                        2026–2027 Audit Listicle
                     </div>
                 </div>
                 <div className="p-6 flex-1 flex flex-col justify-between">
@@ -72,10 +72,10 @@ export default function BlogIndex() {
                         <div className="flex items-center gap-2 text-xs text-slate-500 mb-2">
                             <span className="font-semibold text-blue-600">Editorial Team</span>
                             <span>•</span>
-                            <span>14 min read</span>
+                            <span>16 min read</span>
                         </div>
                         <h3 className="text-lg font-bold text-slate-950 mb-2.5 group-hover:text-blue-600 transition-colors leading-snug">
-                            Top 10 Link Building Agencies (2027 Review & Pricing): Best Link Building Agency
+                            Top 10 Link Building Agencies (2026–2027 Review &amp; Pricing): Best Link Building Agency
                         </h3>
                         <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed mb-4">
                             Detailed review of the top 10 white-hat link building companies, digital PR services, backlink pricing models, and how to automate outreach in-house.
