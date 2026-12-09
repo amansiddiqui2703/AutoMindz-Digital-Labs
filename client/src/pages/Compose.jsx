@@ -108,6 +108,9 @@ export default function Compose() {
     const [showPreview, setShowPreview] = useState(false);
     const [sending, setSending] = useState(false);
     const [savingSig, setSavingSig] = useState(false);
+    const [plainTextOnly, setPlainTextOnly] = useState(false);
+    const [spamReport, setSpamReport] = useState(null);
+    const [checkingSpam, setCheckingSpam] = useState(false);
 
     // AI
     const [showAi, setShowAi] = useState(false);
@@ -176,7 +179,7 @@ export default function Compose() {
         
         setSending(true);
         try {
-            await api.post('/emails/send-single', { to, subject, htmlBody, cc, bcc });
+            await api.post('/emails/send-single', { to, subject, htmlBody, cc, bcc, plainTextOnly });
             toast.success('Email sent successfully! Redirecting to inbox...');
             setTo(''); setSubject(''); setCc(''); setBcc('');
             if (editor) {
@@ -233,6 +236,24 @@ export default function Compose() {
         } finally { setAiLoading(false); }
     };
 
+    const handleLocalSpamCheck = async () => {
+        setCheckingSpam(true);
+        try {
+            const htmlBody = editor?.getHTML() || '';
+            const res = await api.post('/emails/deliverability-check', {
+                subject,
+                htmlBody,
+                plainTextOnly,
+            });
+            setSpamReport(res.data.analysis);
+            toast.success(`Spam Shield Score: ${res.data.analysis.score}/100 (Grade ${res.data.analysis.grade})`);
+        } catch {
+            toast.error('Could not check spam score');
+        } finally {
+            setCheckingSpam(false);
+        }
+    };
+
     return (
         <div className="max-w-5xl mx-auto space-y-6 pb-20">
             <div>
@@ -272,13 +293,16 @@ export default function Compose() {
                         </div>
                     </div>
 
-                    <div className="flex items-center justify-between px-4 py-2 border-b border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800/50">
-                        <div className="flex gap-2 relative">
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800/50">
+                        <div className="flex flex-wrap gap-2 relative">
                             <button onClick={() => setShowPreview(!showPreview)} className="btn-secondary !py-1.5 !px-3 !text-xs">
                                 <Eye className="w-3 h-3" /> Preview
                             </button>
                             <button onClick={() => { setShowAi(!showAi); setShowSequences(false); }} className={`btn-primary !py-1.5 !px-3 !text-xs ${showAi ? 'ring-2 ring-primary-500 ring-offset-1' : ''}`}>
                                 <Sparkles className="w-3 h-3" /> AI Assistant
+                            </button>
+                            <button type="button" onClick={handleLocalSpamCheck} disabled={checkingSpam} className="btn-secondary !py-1.5 !px-3 !text-xs">
+                                {checkingSpam ? <Loader2 className="w-3 h-3 animate-spin" /> : '🛡️'} Spam Shield Check
                             </button>
                             <button 
                                 onClick={() => { 
@@ -368,10 +392,37 @@ export default function Compose() {
                         )}
                     </div>
 
-                    <div className="flex items-center justify-between px-5 py-4 border-t border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800/50">
-                        <div className="text-xs text-surface-400">
-                            Unsubscribe link & tracking pixel will be auto-added
+                    {spamReport && (
+                        <div className="px-5 py-3 border-t border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800/40 text-xs space-y-1">
+                            <div className="flex items-center justify-between">
+                                <span className="font-bold text-surface-800 dark:text-white">
+                                    Deliverability Score: {spamReport.score}/100 (Grade {spamReport.grade})
+                                </span>
+                                <button type="button" onClick={() => setSpamReport(null)} className="text-surface-400 hover:text-surface-600"><X className="w-3.5 h-3.5" /></button>
+                            </div>
+                            {spamReport.warnings?.length > 0 && (
+                                <ul className="list-disc pl-4 text-amber-700 dark:text-amber-400">
+                                    {spamReport.warnings.map((w, i) => <li key={i}>{w}</li>)}
+                                </ul>
+                            )}
+                            {spamReport.recommendations?.length > 0 && (
+                                <ul className="list-disc pl-4 text-surface-600 dark:text-surface-300">
+                                    {spamReport.recommendations.map((r, i) => <li key={i}>{r}</li>)}
+                                </ul>
+                            )}
                         </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-t border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800/50">
+                        <label className="flex items-center gap-2 text-xs text-surface-600 dark:text-surface-300 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={plainTextOnly}
+                                onChange={e => setPlainTextOnly(e.target.checked)}
+                                className="w-3.5 h-3.5 rounded text-primary-500"
+                            />
+                            Plain-Text Anti-Spam Mode (No tracking pixel/link wrapping)
+                        </label>
                         <button onClick={handleSend} disabled={sending} className="btn-primary py-2 px-6">
                             {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                             Send Now

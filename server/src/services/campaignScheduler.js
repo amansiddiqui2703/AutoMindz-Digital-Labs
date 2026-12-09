@@ -1,23 +1,16 @@
 import cron from 'node-cron';
 import Campaign from '../models/Campaign.js';
-import { enqueueCampaign, isCampaignEnqueued } from './queue.js';
+import GmailAccount from '../models/GmailAccount.js';
+import { enqueueCampaign, isCampaignEnqueued, hasQueuedJobsForCampaign } from './queue.js';
 import logger from '../utils/logger.js';
 
 /**
  * Recover eligible interrupted campaigns after a server restart.
- * 
- * Reliability & Idempotency Guarantees:
- * 1. Persistent Source of Truth: Uses MongoDB Campaign records.
- * 2. Idempotency: Only recipients with status: 'pending' and not in EmailLog are enqueued.
- * 3. Atomic Updates: Prevents duplicate execution via concurrency guards.
- * 4. Respects Campaign State: Skips paused, archived, and completed campaigns.
- * 5. Provider Confirmation: Never marks emails as sent until provider confirms success.
  */
 export const recoverInterruptedCampaigns = async () => {
     try {
         logger.info('🔍 Checking for interrupted running campaigns to recover...');
 
-        // Find campaigns that were marked 'running' before restart with pending recipients
         const runningCampaigns = await Campaign.find({
             status: 'running',
             isArchived: { $ne: true },
@@ -33,7 +26,6 @@ export const recoverInterruptedCampaigns = async () => {
         for (const campaign of runningCampaigns) {
             const campaignIdStr = campaign._id.toString();
 
-            // Prevent duplicate recovery if already enqueued
             if (isCampaignEnqueued(campaignIdStr)) {
                 logger.info(`Campaign "${campaign.name}" (${campaignIdStr}) already being processed — skipping`);
                 continue;
@@ -42,7 +34,6 @@ export const recoverInterruptedCampaigns = async () => {
             const pendingCount = campaign.recipients.filter(r => r.status === 'pending').length;
 
             if (pendingCount === 0) {
-                // If no recipients are pending and no follow-ups are configured, finalize campaign
                 if (!campaign.followUps || campaign.followUps.length === 0) {
                     await Campaign.updateOne(
                         { _id: campaign._id, status: 'running' },
@@ -71,8 +62,31 @@ export const recoverInterruptedCampaigns = async () => {
 };
 
 /**
- * Campaign scheduler — auto-launches scheduled campaigns and handles warmup re-enqueue.
- * Runs every minute.
+ * Check whether any selected account on a campaign has remaining daily quota today.
+ */
+const hasAvailableDailyQuota = async (campaign) => {
+    if (!campaign.accountIds?.length) return false;
+    const accounts = await GmailAccount.find({
+        _id: { $in: campaign.accountIds },
+        userId: campaign.userId,
+        isActive: true,
+        health: { $ne: 'critical' },
+    });
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    for (const acc of accounts) {
+        const lastReset = acc.lastResetDate ? new Date(acc.lastResetDate) : new Date(0);
+        lastReset.setHours(0, 0, 0, 0);
+        const usedToday = lastReset < today ? 0 : (acc.dailySentCount || 0);
+        if (usedToday < (acc.dailyLimit || 50)) return true;
+    }
+    return false;
+};
+
+/**
+ * Campaign scheduler — auto-launches scheduled campaigns and automatically continues
+ * multi-day campaigns (like 1,000+ recipient campaigns) once daily inbox quotas reset.
  */
 export const runCampaignScheduler = async () => {
     try {
@@ -86,23 +100,18 @@ export const runCampaignScheduler = async () => {
 
         for (const item of scheduledCampaigns) {
             try {
-                // Atomic status transition to 'running' to prevent duplicate execution across ticks/instances
                 const campaign = await Campaign.findOneAndUpdate(
                     { _id: item._id, status: 'scheduled' },
                     { $set: { status: 'running' } },
                     { new: true }
                 );
 
-                if (!campaign) {
-                    // Another scheduler tick or instance claimed this campaign
-                    continue;
-                }
+                if (!campaign) continue;
 
                 console.log(`🚀 Auto-launching scheduled campaign: "${campaign.name}"`);
                 await enqueueCampaign(campaign);
             } catch (error) {
                 console.error(`✗ Failed to launch scheduled campaign "${item.name}":`, error.message);
-                // Revert status to scheduled if enqueue failed so it can be retried on next tick
                 await Campaign.updateOne(
                     { _id: item._id, status: 'running' },
                     { $set: { status: 'scheduled' } }
@@ -110,26 +119,32 @@ export const runCampaignScheduler = async () => {
             }
         }
 
-        // 2. Warmup mode: re-enqueue daily batch for running warmup campaigns
-        //    Only runs at the start of each day (check if it's the first minute of the hour between 8-9am)
-        const hour = now.getHours();
-        const minute = now.getMinutes();
-        if (hour === 8 && minute === 0) {
-            const warmupCampaigns = await Campaign.find({
+        // 2. Multi-day safe continuation (checked every 15 minutes):
+        //    Continues running campaigns (warmup OR standard 1,000+ campaigns) when daily quotas reset
+        //    and no pending jobs are already waiting in the queue for that campaign.
+        if (now.getMinutes() % 15 === 0) {
+            const pendingCampaigns = await Campaign.find({
                 status: 'running',
-                warmupMode: true,
+                isArchived: { $ne: true },
                 'recipients.status': 'pending',
             });
 
-            for (const campaign of warmupCampaigns) {
-                const pendingCount = campaign.recipients.filter(r => r.status === 'pending').length;
-                if (pendingCount === 0) continue;
+            for (const campaign of pendingCampaigns) {
+                const campaignIdStr = campaign._id.toString();
+                if (isCampaignEnqueued(campaignIdStr)) continue;
+
+                const alreadyQueued = await hasQueuedJobsForCampaign(campaignIdStr);
+                if (alreadyQueued) continue;
+
+                const quotaReady = await hasAvailableDailyQuota(campaign);
+                if (!quotaReady) continue;
 
                 try {
-                    console.log(`🔥 Warmup re-enqueue for "${campaign.name}" (${pendingCount} pending)`);
+                    const pendingCount = campaign.recipients.filter(r => r.status === 'pending').length;
+                    console.log(`📅 Auto-continuing multi-day campaign "${campaign.name}" (${pendingCount} pending)`);
                     await enqueueCampaign(campaign);
                 } catch (error) {
-                    console.error(`✗ Warmup re-enqueue failed for "${campaign.name}":`, error.message);
+                    console.error(`✗ Multi-day continuation failed for "${campaign.name}":`, error.message);
                 }
             }
         }
@@ -139,14 +154,12 @@ export const runCampaignScheduler = async () => {
 };
 
 export const startCampaignScheduler = () => {
-    // Check every minute for scheduled campaigns
     cron.schedule('* * * * *', () => {
         runCampaignScheduler();
     });
 
     console.log('✓ Campaign scheduler started (checks every minute)');
 
-    // On startup: First run restart recovery for interrupted campaigns, then launch scheduled
     setTimeout(async () => {
         await recoverInterruptedCampaigns();
         await runCampaignScheduler();

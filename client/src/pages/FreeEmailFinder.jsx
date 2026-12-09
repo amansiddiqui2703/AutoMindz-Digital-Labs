@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import SEO from '../components/SEO.jsx';
 import api from '../api/client.js';
 import toast from 'react-hot-toast';
+import { parseWebsiteList, exportFinderResultsCSV } from '../utils/domainParser.js';
 import {
     Zap,
     Search,
@@ -16,17 +17,15 @@ import {
     Phone,
     Linkedin,
     Twitter,
-    Facebook,
     Loader2,
     Sparkles,
     Shield,
     ArrowRight,
     ChevronRight,
-    HelpCircle,
     UserCheck,
     Send,
-    BarChart3,
-    FileSpreadsheet
+    StopCircle,
+    RotateCw
 } from 'lucide-react';
 
 export default function FreeEmailFinder() {
@@ -35,45 +34,107 @@ export default function FreeEmailFinder() {
     const [domainInput, setDomainInput] = useState('');
     const [advancedMode, setAdvancedMode] = useState(false);
     const [loading, setLoading] = useState(false);
-    const [result, setResult] = useState(null);
+    const [results, setResults] = useState([]);
+    const [progress, setProgress] = useState({ current: 0, total: 0, scanningUrl: '' });
     const [copiedEmail, setCopiedEmail] = useState(null);
     const [allCopied, setAllCopied] = useState(false);
 
-    const handleSearch = async (e) => {
-        if (e) e.preventDefault();
-        const trimmed = domainInput.trim().replace(/^['"\(\[]+|['"\)\]]+$/g, '');
-        if (!trimmed) {
-            toast.error('Please enter a website domain or URL');
-            return;
-        }
+    const stopRef = useRef(false);
+    const parsedInput = useMemo(() => parseWebsiteList(domainInput, 100), [domainInput]);
 
-        setLoading(true);
-        setResult(null);
-        setAllCopied(false);
-
+    const visitWebsite = async (domain) => {
         try {
             const res = await api.post('/finder/public-search', {
-                domain: trimmed,
+                domain,
                 advanced: advancedMode
             });
-
-            if (res.data?.result) {
-                setResult(res.data.result);
-                const emailsCount = res.data.result.all_emails_flat?.length || 0;
-                if (emailsCount > 0) {
-                    toast.success(`Found ${emailsCount} verified email${emailsCount > 1 ? 's' : ''}!`);
-                } else {
-                    toast('Scan completed. No direct emails found on public pages.', { icon: 'ℹ️' });
-                }
-            } else {
-                toast.error('Unable to retrieve results. Please verify the domain.');
-            }
+            if (res.data?.result) return res.data.result;
+            throw new Error('Empty result');
         } catch (err) {
-            const errorMsg = err.response?.data?.error || 'Search failed. Please verify the domain name.';
-            toast.error(errorMsg);
-        } finally {
-            setLoading(false);
+            return {
+                url: domain,
+                domain,
+                status: 'error',
+                error: err.response?.data?.error || 'Search failed',
+                emails: { contact: [], editorial: [], advertising: [], support: [], other: [] },
+                all_emails_flat: [],
+                pages_checked: [],
+                phones: [],
+                socials: { linkedin: '', twitter: '', facebook: '', instagram: '' },
+                notes: err.response?.data?.error || 'Unable to reach website.',
+            };
         }
+    };
+
+    const runSequentialScan = async (domains, appendToExisting = false) => {
+        setLoading(true);
+        stopRef.current = false;
+        setAllCopied(false);
+        setProgress({ current: 0, total: domains.length, scanningUrl: domains[0] || '' });
+
+        const working = appendToExisting ? [...results] : [];
+        if (!appendToExisting) setResults([]);
+
+        for (let i = 0; i < domains.length; i++) {
+            if (stopRef.current) break;
+            const target = domains[i];
+            setProgress({ current: i, total: domains.length, scanningUrl: target });
+
+            const item = await visitWebsite(target);
+            if (stopRef.current) break;
+
+            if (appendToExisting) {
+                const idx = working.findIndex((r) => r.url === item.url || r.domain === item.domain || r.domain === target);
+                if (idx >= 0) working[idx] = item;
+                else working.push(item);
+            } else {
+                working.push(item);
+            }
+
+            setResults([...working]);
+            setProgress({
+                current: i + 1,
+                total: domains.length,
+                scanningUrl: i + 1 < domains.length ? domains[i + 1] : 'Done',
+            });
+        }
+
+        setLoading(false);
+        if (!stopRef.current && domains.length > 0) {
+            const totalEmails = working.reduce((sum, r) => sum + (r.all_emails_flat?.length || 0), 0);
+            if (totalEmails > 0) {
+                toast.success(`Visited ${domains.length} website(s) 1-by-1 and found ${totalEmails} email${totalEmails > 1 ? 's' : ''}!`);
+            } else {
+                toast('Scan completed. No direct emails found on public pages.', { icon: 'ℹ️' });
+            }
+        }
+    };
+
+    const handleSearch = async (e) => {
+        if (e) e.preventDefault();
+        if (!parsedInput.websites.length) {
+            toast.error('Please paste at least 1 website domain or URL (up to 100 websites)');
+            return;
+        }
+        if (parsedInput.truncated) {
+            toast(`Visiting the first 100 unique websites (${parsedInput.totalUnique} pasted).`, { icon: 'ℹ️' });
+        }
+        await runSequentialScan(parsedInput.websites, false);
+    };
+
+    const stopSearch = () => {
+        stopRef.current = true;
+        setLoading(false);
+        toast('Stopped scanning remaining websites');
+    };
+
+    const retryFailed = () => {
+        const failed = results
+            .filter((r) => ['error', 'timeout', 'blocked', 'not_found'].includes(r.status))
+            .map((r) => r.url || r.domain)
+            .filter(Boolean);
+        if (!failed.length) return;
+        runSequentialScan(failed, true);
     };
 
     const copyToClipboard = (email) => {
@@ -83,31 +144,22 @@ export default function FreeEmailFinder() {
         setTimeout(() => setCopiedEmail(null), 2000);
     };
 
+    const allUniqueEmails = useMemo(
+        () => [...new Set(results.flatMap((r) => r.all_emails_flat || []))],
+        [results]
+    );
+
     const copyAllEmails = () => {
-        if (!result?.all_emails_flat?.length) return;
-        const text = result.all_emails_flat.join('\n');
-        navigator.clipboard.writeText(text);
+        if (!allUniqueEmails.length) return;
+        navigator.clipboard.writeText(allUniqueEmails.join('\n'));
         setAllCopied(true);
-        toast.success(`Copied all ${result.all_emails_flat.length} emails!`);
+        toast.success(`Copied all ${allUniqueEmails.length} unique emails!`);
         setTimeout(() => setAllCopied(false), 2000);
     };
 
     const exportCSV = () => {
-        if (!result) return;
-        const r = result;
-        const escape = (str) => `"${(str || '').toString().replace(/"/g, '""')}"`;
-        const joiner = (arr) => escape((arr || []).join('; '));
-
-        let csv = 'Website URL,Domain,Title,Description,Phones,LinkedIn,Twitter,Facebook,Instagram,Status,Contact Emails,Editorial Emails,Advertising Emails,Support Emails,Other Emails,All Emails (Combined),Contact Form URL,Confidence\n';
-        csv += `${escape(r.url)},${escape(r.domain)},${escape(r.title)},${escape(r.description)},${joiner(r.phones)},${escape(r.socials?.linkedin)},${escape(r.socials?.twitter)},${escape(r.socials?.facebook)},${escape(r.socials?.instagram)},${escape(r.status)},${joiner(r.emails?.contact)},${joiner(r.emails?.editorial)},${joiner(r.emails?.advertising)},${joiner(r.emails?.support)},${joiner(r.emails?.other)},${joiner(r.all_emails_flat)},${escape(r.contact_form_url)},${escape(r.confidence)}\n`;
-
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `email_finder_${r.domain || 'results'}_${new Date().toISOString().split('T')[0]}.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
+        if (!results.length) return;
+        exportFinderResultsCSV(results, 'free_email_finder_results');
         toast.success('Downloaded CSV successfully');
     };
 
@@ -247,24 +299,29 @@ export default function FreeEmailFinder() {
                         </span>
                     </h1>
                     <p className="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto mb-8 leading-relaxed">
-                        Enter any company domain or website URL. Our autonomous web crawler extracts verified decision-maker emails, phone numbers, and social handles in seconds.
+                        Paste 1 or up to 100 company websites. Our autonomous crawler visits each website one-by-one and extracts MX-verified emails, phone numbers, and social handles in seconds.
                     </p>
 
                     {/* Search Card */}
                     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-lg p-6 sm:p-8 text-left max-w-3xl mx-auto">
                         <form onSubmit={handleSearch} className="space-y-4">
                             <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-                                    Target Website Domain or URL
-                                </label>
+                                <div className="flex items-center justify-between mb-2">
+                                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
+                                        Target Websites (Paste up to 100 URLs — 1 per line)
+                                    </label>
+                                    <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${parsedInput.truncated ? 'bg-amber-100 text-amber-800' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
+                                        {parsedInput.websites.length} / 100 websites
+                                    </span>
+                                </div>
                                 <div className="relative">
-                                    <Globe className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
-                                    <input
-                                        type="text"
+                                    <Globe className="w-5 h-5 text-slate-400 absolute left-3.5 top-3.5" />
+                                    <textarea
                                         value={domainInput}
                                         onChange={(e) => setDomainInput(e.target.value)}
-                                        placeholder="e.g. stripe.com, shopify.com, or https://company.com"
-                                        className="w-full pl-12 pr-4 py-3.5 text-sm sm:text-base bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white text-slate-900 placeholder-slate-400 font-mono transition-all"
+                                        placeholder={"shopify.com\nhttps://hubspot.com\nlinear.app\n(Paste up to 100 websites — we visit each site 1-by-1!)"}
+                                        rows={5}
+                                        className="w-full pl-11 pr-4 py-3 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white text-slate-900 placeholder-slate-400 font-mono transition-all resize-y"
                                         disabled={loading}
                                     />
                                 </div>
@@ -283,6 +340,13 @@ export default function FreeEmailFinder() {
                                         {sample}
                                     </button>
                                 ))}
+                                <button
+                                    type="button"
+                                    onClick={() => setDomainInput(sampleDomains.join('\n'))}
+                                    className="text-indigo-700 hover:text-indigo-900 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2.5 py-0.5 rounded-md transition-colors font-semibold"
+                                >
+                                    Load All 4 Samples
+                                </button>
                             </div>
 
                             {/* Options: Stealth Mode */}
@@ -297,164 +361,180 @@ export default function FreeEmailFinder() {
                                     />
                                     <span className="flex items-center gap-1.5">
                                         <Shield className="w-3.5 h-3.5 text-blue-600" />
-                                        Enable Stealth Mode (Bypasses Cloudflare & Bot Challenges)
+                                        Enable Stealth Mode (Bypasses Cloudflare & JS Pages)
                                     </span>
                                 </label>
 
-                                <button
-                                    type="submit"
-                                    disabled={loading}
-                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold text-sm rounded-xl shadow-sm transition-all"
-                                >
-                                    {loading ? (
-                                        <>
-                                            <Loader2 className="w-4 h-4 animate-spin" /> Scanning Website...
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Search className="w-4 h-4" /> Find Emails Now
-                                        </>
-                                    )}
-                                </button>
+                                {!loading ? (
+                                    <button
+                                        type="submit"
+                                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow-sm transition-all"
+                                    >
+                                        <Search className="w-4 h-4" /> Visit &amp; Find Emails ({parsedInput.websites.length || 0})
+                                    </button>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={stopSearch}
+                                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm rounded-xl shadow-sm transition-all"
+                                    >
+                                        <StopCircle className="w-4 h-4" /> Stop Scan
+                                    </button>
+                                )}
                             </div>
                         </form>
 
-                        {/* Loading State Animation */}
+                        {/* Loading Progress */}
                         {loading && (
-                            <div className="mt-6 pt-6 border-t border-slate-100 text-center py-6">
-                                <Loader2 className="w-8 h-8 animate-spin text-blue-600 mx-auto mb-3" />
-                                <p className="text-sm font-semibold text-slate-900">
-                                    Crawling <span className="font-mono text-blue-600">{domainInput}</span>...
-                                </p>
-                                <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                                    Inspecting homepage, contact, about, team pages, and decrypting mailto tokens. This typically takes 3-10 seconds.
+                            <div className="mt-6 pt-6 border-t border-slate-100 py-4 space-y-3">
+                                <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+                                    <span className="flex items-center gap-2">
+                                        <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+                                        Visiting website {Math.min(progress.current + 1, progress.total)} of {progress.total}:{' '}
+                                        <span className="font-mono text-blue-600">{progress.scanningUrl}</span>
+                                    </span>
+                                    <span>{progress.total > 0 ? Math.round((progress.current / progress.total) * 100) : 0}%</span>
+                                </div>
+                                <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                                    <div
+                                        className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                                        style={{ width: `${progress.total > 0 ? Math.round((progress.current / progress.total) * 100) : 0}%` }}
+                                    />
+                                </div>
+                                <p className="text-[11px] text-slate-500">
+                                    Inspecting homepage, discovered contact/about/team/privacy pages, decrypting Cloudflare &amp; HTML obfuscation, and verifying MX records.
                                 </p>
                             </div>
                         )}
 
                         {/* Search Results Display */}
-                        {result && !loading && (
-                            <div className="mt-6 pt-6 border-t border-slate-200 space-y-6">
-                                {/* Result Header */}
-                                <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                                    <div>
-                                        <div className="flex items-center gap-2">
-                                            <span className="font-bold text-slate-900 text-base font-mono">
-                                                {result.domain || result.url}
-                                            </span>
-                                            {result.status === 'found' ? (
-                                                <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                                    <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Emails Found
-                                                </span>
-                                            ) : (
-                                                <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                                                    {result.status}
-                                                </span>
-                                            )}
-                                        </div>
-                                        {result.title && (
-                                            <p className="text-xs text-slate-600 mt-1 line-clamp-1">{result.title}</p>
-                                        )}
+                        {results.length > 0 && (
+                            <div className="mt-6 pt-6 border-t border-slate-200 space-y-5">
+                                {/* Summary Bar */}
+                                <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                                    <div className="text-xs sm:text-sm text-slate-700 font-semibold">
+                                        Visited <span className="text-slate-950">{results.length}</span> website(s) •{' '}
+                                        <span className="text-emerald-700">{allUniqueEmails.length} unique emails found</span>
                                     </div>
-
-                                    {/* Action buttons */}
-                                    <div className="flex items-center gap-2">
-                                        {result.all_emails_flat?.length > 0 && (
-                                            <>
-                                                <button
-                                                    onClick={copyAllEmails}
-                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs"
-                                                >
-                                                    {allCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                                                    {allCopied ? 'Copied All!' : 'Copy All'}
-                                                </button>
-                                                <button
-                                                    onClick={exportCSV}
-                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-50 border border-blue-200 text-blue-700 hover:bg-blue-100 transition-colors shadow-2xs"
-                                                >
-                                                    <Download className="w-3.5 h-3.5" /> Export CSV
-                                                </button>
-                                            </>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        {!loading && results.some((r) => ['error', 'timeout', 'blocked', 'not_found'].includes(r.status)) && (
+                                            <button
+                                                type="button"
+                                                onClick={retryFailed}
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 transition-colors"
+                                            >
+                                                <RotateCw className="w-3.5 h-3.5" /> Retry Failed
+                                            </button>
                                         )}
+                                        {allUniqueEmails.length > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={copyAllEmails}
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs"
+                                            >
+                                                {allCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                                                {allCopied ? 'Copied All!' : `Copy All (${allUniqueEmails.length})`}
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={exportCSV}
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-50 border border-blue-200 text-blue-700 hover:bg-blue-100 transition-colors shadow-2xs"
+                                        >
+                                            <Download className="w-3.5 h-3.5" /> Export CSV
+                                        </button>
                                     </div>
                                 </div>
 
-                                {/* Extracted Emails Grouped */}
-                                {result.all_emails_flat?.length > 0 ? (
-                                    <div className="space-y-3">
-                                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                                            Verified Emails Discovered ({result.all_emails_flat.length})
-                                        </h3>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                            {result.all_emails_flat.map((email, idx) => (
-                                                <div
-                                                    key={idx}
-                                                    className="flex items-center justify-between p-3 rounded-lg bg-white border border-slate-200 hover:border-blue-300 transition-colors"
-                                                >
-                                                    <div className="flex items-center gap-2 overflow-hidden">
-                                                        <Mail className="w-4 h-4 text-blue-600 flex-shrink-0" />
-                                                        <span className="font-mono text-xs font-medium text-slate-900 truncate">
-                                                            {email}
+                                {/* Per-Website Cards */}
+                                <div className="space-y-4 max-h-[600px] overflow-y-auto pr-1">
+                                    {[...results].reverse().map((result, rIdx) => (
+                                        <div key={`${result.domain}-${rIdx}`} className="p-4 rounded-xl border border-slate-200 bg-white space-y-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div>
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="font-bold text-slate-900 text-sm font-mono">
+                                                            {result.domain || result.url}
                                                         </span>
-                                                    </div>
-                                                    <button
-                                                        onClick={() => copyToClipboard(email)}
-                                                        className="text-slate-400 hover:text-blue-600 p-1 transition-colors flex-shrink-0"
-                                                        title="Copy email"
-                                                    >
-                                                        {copiedEmail === email ? (
-                                                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                                        {result.status === 'found' ? (
+                                                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                                <CheckCircle2 className="w-3 h-3 text-emerald-600" /> {result.all_emails_flat?.length || 0} Found
+                                                            </span>
                                                         ) : (
-                                                            <Copy className="w-3.5 h-3.5" />
+                                                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                                                                {result.status}
+                                                            </span>
                                                         )}
-                                                    </button>
+                                                    </div>
+                                                    {result.pages_checked?.length > 0 && (
+                                                        <p className="text-[11px] text-slate-500 mt-0.5">
+                                                            Pages visited ({result.pages_checked.length}): {result.pages_checked.join(', ')}
+                                                        </p>
+                                                    )}
                                                 </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-center">
-                                        <AlertCircle className="w-5 h-5 text-amber-600 mx-auto mb-1.5" />
-                                        <p className="text-xs font-semibold text-amber-900">
-                                            No publicly exposed email addresses found on this website.
-                                        </p>
-                                        <p className="text-[11px] text-amber-700 mt-0.5">
-                                            Tip: Enable "Stealth Mode" above to bypass anti-bot challenges and scan dynamic JavaScript pages.
-                                        </p>
-                                    </div>
-                                )}
-
-                                {/* Phone & Socials */}
-                                {(result.phones?.length > 0 || result.socials?.linkedin || result.socials?.twitter) && (
-                                    <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-4 text-xs text-slate-600">
-                                        {result.phones?.length > 0 && (
-                                            <div className="flex items-center gap-1.5">
-                                                <Phone className="w-3.5 h-3.5 text-slate-400" />
-                                                <span>{result.phones.join(', ')}</span>
+                                                {result.title && (
+                                                    <span className="text-[11px] text-slate-500 truncate max-w-xs">{result.title}</span>
+                                                )}
                                             </div>
-                                        )}
-                                        {result.socials?.linkedin && (
-                                            <a
-                                                href={result.socials.linkedin}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="flex items-center gap-1 text-blue-600 hover:underline"
-                                            >
-                                                <Linkedin className="w-3.5 h-3.5" /> LinkedIn Company Page
-                                            </a>
-                                        )}
-                                        {result.socials?.twitter && (
-                                            <a
-                                                href={result.socials.twitter}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="flex items-center gap-1 text-sky-600 hover:underline"
-                                            >
-                                                <Twitter className="w-3.5 h-3.5" /> Twitter / X
-                                            </a>
-                                        )}
-                                    </div>
-                                )}
+
+                                            {result.all_emails_flat?.length > 0 ? (
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                    {result.all_emails_flat.map((email, idx) => (
+                                                        <div
+                                                            key={idx}
+                                                            className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 border border-slate-200 hover:border-blue-300 transition-colors"
+                                                        >
+                                                            <div className="flex items-center gap-2 overflow-hidden">
+                                                                <Mail className="w-3.5 h-3.5 text-blue-600 flex-shrink-0" />
+                                                                <span className="font-mono text-xs font-medium text-slate-900 truncate">
+                                                                    {email}
+                                                                </span>
+                                                            </div>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => copyToClipboard(email)}
+                                                                className="text-slate-400 hover:text-blue-600 p-1 transition-colors flex-shrink-0"
+                                                                title="Copy email"
+                                                            >
+                                                                {copiedEmail === email ? (
+                                                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                                                ) : (
+                                                                    <Copy className="w-3.5 h-3.5" />
+                                                                )}
+                                                            </button>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-lg text-xs text-amber-900 flex items-center gap-2">
+                                                    <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+                                                    <span>{result.notes || 'No publicly exposed email found on this website. Try Stealth Mode for JS/Cloudflare sites.'}</span>
+                                                </div>
+                                            )}
+
+                                            {(result.phones?.length > 0 || result.socials?.linkedin || result.socials?.twitter) && (
+                                                <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-4 text-[11px] text-slate-600">
+                                                    {result.phones?.length > 0 && (
+                                                        <div className="flex items-center gap-1">
+                                                            <Phone className="w-3 h-3 text-slate-400" />
+                                                            <span>{result.phones.join(', ')}</span>
+                                                        </div>
+                                                    )}
+                                                    {result.socials?.linkedin && (
+                                                        <a href={result.socials.linkedin} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-blue-600 hover:underline">
+                                                            <Linkedin className="w-3 h-3" /> LinkedIn
+                                                        </a>
+                                                    )}
+                                                    {result.socials?.twitter && (
+                                                        <a href={result.socials.twitter} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-sky-600 hover:underline">
+                                                            <Twitter className="w-3 h-3" /> Twitter / X
+                                                        </a>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
 
                                 {/* Next Step Automation Banner */}
                                 <div className="p-4 rounded-xl bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -463,7 +543,7 @@ export default function FreeEmailFinder() {
                                             Ready to reach out to these prospects?
                                         </h4>
                                         <p className="text-xs text-slate-600 mt-0.5">
-                                            Launch multi-inbox cold email campaigns with automated follow-ups and 0% spam landing.
+                                            Launch multi-inbox cold email campaigns with automated follow-ups and anti-spam protection.
                                         </p>
                                     </div>
                                     <Link

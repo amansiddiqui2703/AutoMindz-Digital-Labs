@@ -180,9 +180,18 @@ export const getAuthenticatedClient = async (account) => {
 };
 
 /**
+ * Wrap a UTF-8 string as RFC 2045 base64 with 76-character CRLF lines
+ * to prevent exceeding SMTP/RFC 5322 998-char line length limits.
+ */
+const toBase64MimeLines = (str = '') => {
+    const b64 = Buffer.from(str, 'utf8').toString('base64');
+    return (b64.match(/.{1,76}/g) || ['']).join('\r\n');
+};
+
+/**
  * Send an email via Google Gmail API using OAuth2.
  */
-export const sendViaOAuth = async (account, { to, subject, htmlBody, plainBody, cc, bcc, displayName }) => {
+export const sendViaOAuth = async (account, { to, subject, htmlBody, plainBody, cc, bcc, displayName, trackingId, plainTextOnly = false }) => {
     // FIX 11: Validate required send fields
     if (!to || !subject) {
         throw new Error('Missing required fields: to, subject');
@@ -197,42 +206,56 @@ export const sendViaOAuth = async (account, { to, subject, htmlBody, plainBody, 
     // FIX 12: Sanitize displayName to avoid breaking MIME headers (remove quotes/newlines)
     const safeDisplayName = displayName?.replace(/["'\r\n]/g, '') || null;
     const fromHeader = safeDisplayName ? `"${safeDisplayName}" <${account.email}>` : account.email;
-    const boundary = `boundary_${uuidv4().replace(/-/g, '')}`; // FIX 13: Use UUID for truly unique boundary
-    const customMessageId = `<${uuidv4()}@automindz.local>`;
+    const boundary = `boundary_${uuidv4().replace(/-/g, '')}`;
+    const senderDomain = account.email?.split('@')[1] || 'gmail.com';
+    const customMessageId = `<${uuidv4()}@${senderDomain}>`;
+    const unsubscribeId = trackingId || customMessageId.replace(/[<>]/g, '');
 
     let mimeHeaders = [
         `From: ${fromHeader}`,
         `To: ${to}`,
+        `Reply-To: ${account.email}`,
         // ISSUE 1 FIX: Encode subject using RFC 2047 to prevent corruption of special characters
         `Subject: ${encodeMimeHeader(subject)}`,
         `MIME-Version: 1.0`,
         `Message-ID: ${customMessageId}`,
-        // BUG FIX #36: Add List-Unsubscribe header for better deliverability & compliance
-        `List-Unsubscribe: <${env.SERVER_URL}/t/unsubscribe/${customMessageId.replace(/[<>]/g, '')}>`,
+        `List-Unsubscribe: <${env.SERVER_URL}/t/unsubscribe/${unsubscribeId}>`,
         `List-Unsubscribe-Post: List-Unsubscribe=One-Click`,
     ];
     if (cc) mimeHeaders.push(`Cc: ${cc}`);
     if (bcc) mimeHeaders.push(`Bcc: ${bcc}`);
-    mimeHeaders.push(`Content-Type: multipart/alternative; boundary="${boundary}"`);
 
     const plainPart = plainBody || htmlBody?.replace(/<[^>]+>/g, '').trim() || '';
 
-    const rawEmail = [
-        ...mimeHeaders,
-        '',
-        `--${boundary}`,
-        'Content-Type: text/plain; charset="UTF-8"',
-        'Content-Transfer-Encoding: 8bit',
-        '',
-        plainPart,
-        `--${boundary}`,
-        'Content-Type: text/html; charset="UTF-8"',
-        'Content-Transfer-Encoding: 8bit',
-        '',
-        htmlBody || plainPart,
-        `--${boundary}--`,
-        '',
-    ].join('\r\n');
+    let rawEmail;
+    if (plainTextOnly || !htmlBody) {
+        mimeHeaders.push('Content-Type: text/plain; charset="UTF-8"');
+        mimeHeaders.push('Content-Transfer-Encoding: base64');
+        rawEmail = [
+            ...mimeHeaders,
+            '',
+            toBase64MimeLines(plainPart),
+            '',
+        ].join('\r\n');
+    } else {
+        mimeHeaders.push(`Content-Type: multipart/alternative; boundary="${boundary}"`);
+        rawEmail = [
+            ...mimeHeaders,
+            '',
+            `--${boundary}`,
+            'Content-Type: text/plain; charset="UTF-8"',
+            'Content-Transfer-Encoding: base64',
+            '',
+            toBase64MimeLines(plainPart),
+            `--${boundary}`,
+            'Content-Type: text/html; charset="UTF-8"',
+            'Content-Transfer-Encoding: base64',
+            '',
+            toBase64MimeLines(htmlBody),
+            `--${boundary}--`,
+            '',
+        ].join('\r\n');
+    }
 
     const encodedMessage = Buffer.from(rawEmail)
         .toString('base64')
@@ -329,11 +352,13 @@ export const replyViaOAuth = async (
     const fromHeader = safeDisplayName ? `"${safeDisplayName}" <${account.email}>` : account.email;
     const boundary = `boundary_${uuidv4().replace(/-/g, '')}`;
     const replySubject = `Re: ${cleanSubject}`;
-    const customMessageId = `<${uuidv4()}@automindz.local>`;
+    const senderDomain = account.email?.split('@')[1] || 'gmail.com';
+    const customMessageId = `<${uuidv4()}@${senderDomain}>`;
 
     let mimeHeaders = [
         `From: ${fromHeader}`,
         `To: ${to}`,
+        `Reply-To: ${account.email}`,
         // ISSUE 1 FIX: Encode reply subject using RFC 2047 to prevent corruption of special characters
         `Subject: ${encodeMimeHeader(replySubject)}`,
         `MIME-Version: 1.0`,
@@ -351,14 +376,14 @@ export const replyViaOAuth = async (
         '',
         `--${boundary}`,
         'Content-Type: text/plain; charset="UTF-8"',
-        'Content-Transfer-Encoding: 8bit',
+        'Content-Transfer-Encoding: base64',
         '',
-        plainPart,
+        toBase64MimeLines(plainPart),
         `--${boundary}`,
         'Content-Type: text/html; charset="UTF-8"',
-        'Content-Transfer-Encoding: 8bit',
+        'Content-Transfer-Encoding: base64',
         '',
-        htmlBody || plainPart,
+        toBase64MimeLines(htmlBody || plainPart),
         `--${boundary}--`,
         '',
     ].join('\r\n');

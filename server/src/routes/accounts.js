@@ -5,6 +5,7 @@ import GmailAccount from '../models/GmailAccount.js';
 import { testScriptConnection } from '../services/gmailScript.js';
 import { getAuthUrl, getTokensFromCode, getGmailProfile } from '../services/gmailOAuth.js';
 import { verifyState } from '../utils/crypto.js';
+import { checkDomainDnsHealth } from '../services/deliverability.js';
 import env from '../config/env.js';
 import authorize from '../middleware/authorize.js';
 
@@ -207,15 +208,30 @@ router.get('/', auth, async (req, res) => {
     }
 });
 
-// Update account settings
-router.patch('/:id', auth, authorize('admin', 'manager', 'user'), async (req, res) => {
+// Check DNS authentication health (MX, SPF, DKIM, DMARC) for connected sender account
+router.get('/:id/dns-health', auth, async (req, res) => {
     try {
-        const { dailyLimit, isActive } = req.body;
         const account = await GmailAccount.findOne({ _id: req.params.id, userId: req.user.id });
         if (!account) return res.status(404).json({ error: 'Account not found' });
 
-        if (dailyLimit !== undefined) account.dailyLimit = dailyLimit;
-        if (isActive !== undefined) account.isActive = isActive;
+        const report = await checkDomainDnsHealth(account.email);
+        res.json({ report });
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to check DNS health' });
+    }
+});
+
+// Update account settings
+router.patch('/:id', auth, authorize('admin', 'manager', 'user'), async (req, res) => {
+    try {
+        const { dailyLimit, maxPerHour, minIntervalSeconds, isActive } = req.body;
+        const account = await GmailAccount.findOne({ _id: req.params.id, userId: req.user.id });
+        if (!account) return res.status(404).json({ error: 'Account not found' });
+
+        if (dailyLimit !== undefined) account.dailyLimit = Math.min(Math.max(1, parseInt(dailyLimit, 10) || 50), 500);
+        if (maxPerHour !== undefined) account.maxPerHour = Math.min(Math.max(1, parseInt(maxPerHour, 10) || 15), 60);
+        if (minIntervalSeconds !== undefined) account.minIntervalSeconds = Math.min(Math.max(10, parseInt(minIntervalSeconds, 10) || 45), 300);
+        if (isActive !== undefined) account.isActive = Boolean(isActive);
         await account.save();
 
         res.json({ account: { ...account.toObject(), scriptUrl: undefined } });

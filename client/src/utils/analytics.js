@@ -41,7 +41,7 @@ export const getMeasurementId = () => {
   } catch {
     viteId = undefined;
   }
-  const nodeId = globalThis.process?.env?.VITE_GA_MEASUREMENT_ID;
+  const nodeId = typeof process !== 'undefined' && process.env ? process.env.VITE_GA_MEASUREMENT_ID : undefined;
   const raw = String(viteId || nodeId || '').trim();
   return VALID_GA4_ID_RE.test(raw) ? raw : '';
 };
@@ -56,12 +56,20 @@ const isDevEnvironment = () => {
   }
 };
 
+export const AHREFS_ANALYTICS_KEY = (() => {
+  try {
+    return (import.meta.env?.VITE_AHREFS_ANALYTICS_KEY || 'jjKkag4Gcx50yc5mXfZ0Nw').trim();
+  } catch {
+    return 'jjKkag4Gcx50yc5mXfZ0Nw';
+  }
+})();
+
 export const isAnalyticsAllowed = (measurementId = getMeasurementId()) => {
-  if (typeof window === 'undefined' || !measurementId) return false;
+  if (typeof window === 'undefined') return false;
 
-  if (window[`ga-disable-${measurementId}`] === true) return false;
+  if (measurementId && window[`ga-disable-${measurementId}`] === true) return false;
 
-  const nav = window.navigator || (typeof navigator !== 'undefined' ? navigator : undefined);
+  const nav = (window && window.navigator) || (typeof navigator !== 'undefined' ? navigator : undefined);
   if (nav?.doNotTrack === '1' || window.doNotTrack === '1' || nav?.globalPrivacyControl === true) {
     return false;
   }
@@ -78,7 +86,54 @@ export const isAnalyticsAllowed = (measurementId = getMeasurementId()) => {
     // Ignore storage access errors in restricted contexts
   }
 
+  return Boolean(measurementId);
+};
+
+export const initAhrefs = () => {
+  if (typeof window === 'undefined' || typeof document === 'undefined' || !AHREFS_ANALYTICS_KEY) return false;
+
+  const nav = (window && window.navigator) || (typeof navigator !== 'undefined' ? navigator : undefined);
+  if (nav?.doNotTrack === '1' || window.doNotTrack === '1' || nav?.globalPrivacyControl === true) {
+    return false;
+  }
+  try {
+    if (
+      typeof localStorage !== 'undefined' &&
+      (localStorage.getItem('automindz_analytics_opt_out') === 'true' ||
+        localStorage.getItem('cookie_consent') === 'denied')
+    ) {
+      return false;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+
+  if (
+    typeof document.querySelector === 'function' &&
+    typeof document.createElement === 'function' &&
+    !document.querySelector('script[src*="analytics.ahrefs.com/analytics.js"]')
+  ) {
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = 'https://analytics.ahrefs.com/analytics.js';
+    script.setAttribute('data-key', AHREFS_ANALYTICS_KEY);
+    (document.head || document.documentElement).appendChild(script);
+  }
   return true;
+};
+
+export const trackAhrefsEvent = (eventName, params = {}) => {
+  if (typeof window === 'undefined' || !eventName) return false;
+  try {
+    if (window.AhrefsAnalytics && typeof window.AhrefsAnalytics.sendEvent === 'function') {
+      const sanitizedParams = sanitizeEventParams(params);
+      window.AhrefsAnalytics.sendEvent(eventName, { props: sanitizedParams });
+      return true;
+    }
+  } catch {
+    // Silent fallback if Ahrefs script is blocked by adblockers
+  }
+  return false;
 };
 
 export const setAnalyticsConsent = (granted) => {
@@ -223,10 +278,11 @@ export const initGA = () => {
  * @param {Record<string, any>} [params={}] - Event parameters
  */
 export const trackEvent = (eventName, params = {}) => {
+  const sanitizedParams = sanitizeEventParams(params);
+  trackAhrefsEvent(eventName, sanitizedParams);
+
   const measurementId = getMeasurementId();
   if (!initGA() || !measurementId) return false;
-
-  const sanitizedParams = sanitizeEventParams(params);
 
   window.gtag('event', eventName, {
     send_to: measurementId,

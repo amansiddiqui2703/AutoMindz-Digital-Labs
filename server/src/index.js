@@ -16,7 +16,7 @@ import env from './config/env.js';
 import connectDB from './config/db.js';
 import { connectRedis, getRedis } from './config/redis.js';
 import { initQueue } from './services/queue.js';
-import { apiLimiter, authLimiter, inboxSyncLimiter, campaignLaunchLimiter, aiLimiter } from './middleware/rateLimit.js';
+import { apiLimiter, authLimiter, inboxSyncLimiter, campaignLaunchLimiter, aiLimiter, finderLimiter } from './middleware/rateLimit.js';
 import auth from './middleware/auth.js';
 import { startFollowUpScheduler } from './services/followUpScheduler.js';
 import { startCampaignScheduler } from './services/campaignScheduler.js';
@@ -103,6 +103,7 @@ app.use(cors({
 }));
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   // Bug #26 Fix: Explicitly deny camera, microphone, geolocation permissions
             permissionsPolicy: {
                 features: {
@@ -115,13 +116,13 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'", "https://*.razorpay.com"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://*.razorpay.com", "https://www.googletagmanager.com", "https://*.googletagmanager.com", "https://www.google-analytics.com", "https://analytics.ahrefs.com"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://*.razorpay.com", "https://www.googletagmanager.com", "https://*.googletagmanager.com", "https://www.google-analytics.com", "https://analytics.ahrefs.com", "https://*.ahrefs.com"],
       frameSrc: ["'self'", "https://*.razorpay.com"],
       workerSrc: ["'self'", "blob:"],
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
       fontSrc: ["'self'", "data:", "https://fonts.gstatic.com", "https://fonts.googleapis.com"],
       imgSrc: ["'self'", "data:", "https:", "http:", "blob:"],
-      connectSrc: ["'self'", "https://o4511246035976192.ingest.us.sentry.io", "https://fonts.googleapis.com", "https://fonts.gstatic.com", "https://*.razorpay.com", "https://www.googletagmanager.com", "https://*.googletagmanager.com", "https://*.google-analytics.com", "https://*.analytics.google.com", "https://www.google-analytics.com", "https://analytics.google.com", "https://analytics.ahrefs.com"],
+      connectSrc: ["'self'", "https://o4511246035976192.ingest.us.sentry.io", "https://fonts.googleapis.com", "https://fonts.gstatic.com", "https://*.razorpay.com", "https://www.googletagmanager.com", "https://*.googletagmanager.com", "https://*.google-analytics.com", "https://*.analytics.google.com", "https://www.google-analytics.com", "https://analytics.google.com", "https://analytics.ahrefs.com", "https://*.ahrefs.com"],
       objectSrc: ["'none'"],
       upgradeInsecureRequests: [],
     },
@@ -163,6 +164,10 @@ app.use('/api/v1/', apiLimiter);
 app.use('/api/v1/inbox/sync', inboxSyncLimiter);
 app.use('/api/v1/inbox/sync-replies', inboxSyncLimiter);
 app.use('/api/v1/ai', aiLimiter);
+app.use('/api/v1/finder/search', finderLimiter);
+app.use('/api/v1/finder/search-bulk', finderLimiter);
+app.use('/api/v1/finder/search-csv', finderLimiter);
+app.use('/api/v1/advanced-finder', finderLimiter);
 
 // -------------------------------------------------------------
 // Real-Time Event Stream (Server-Sent Events)
@@ -332,7 +337,7 @@ app.all(['/robots.txt', '/robots.txt/'], (req, res) => {
     .setHeader('Content-Type', 'text/plain; charset=UTF-8')
     .setHeader('Cache-Control', 'public, max-age=3600')
     .setHeader('X-Robots-Tag', 'all')
-    .send(content || 'User-agent: Googlebot\nAllow: /\nDisallow: /api/\nDisallow: /dashboard\nDisallow: /admin\n\nUser-agent: Googlebot-Image\nAllow: /\n\nUser-agent: Googlebot-News\nAllow: /\n\nUser-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /dashboard\nDisallow: /admin\n\nSitemap: https://automindzdigitallabs.online/sitemap.xml\n');
+    .send(content || 'User-agent: Googlebot\nAllow: /\nDisallow: /api/\nDisallow: /dashboard\nDisallow: /admin\n\nUser-agent: Googlebot-Image\nAllow: /\n\nUser-agent: Googlebot-News\nAllow: /\n\nUser-agent: AhrefsBot\nAllow: /\nDisallow: /api/\nDisallow: /dashboard\nDisallow: /admin\n\nUser-agent: AhrefsSiteAudit\nAllow: /\nDisallow: /api/\nDisallow: /dashboard\nDisallow: /admin\n\nUser-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /dashboard\nDisallow: /admin\n\nSitemap: https://automindzdigitallabs.online/sitemap.xml\n');
 });
 
 app.all(['/sitemap.xml', '/sitemap.xml/'], (req, res) => {

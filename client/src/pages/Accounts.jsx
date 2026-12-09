@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import api from '../api/client';
 import toast from 'react-hot-toast';
 import {
-    Mail, Trash2, Activity, Shield, Loader2, Chrome
+    Mail, Trash2, Activity, Shield, Loader2, Chrome, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw
 } from 'lucide-react';
 
 export default function Accounts() {
@@ -11,6 +11,8 @@ export default function Accounts() {
     const [accounts, setAccounts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [oauthLoading, setOauthLoading] = useState(false);
+    const [dnsReports, setDnsReports] = useState({});
+    const [checkingDns, setCheckingDns] = useState({});
 
     const fetchAccounts = () => {
         setLoading(true);
@@ -23,7 +25,6 @@ export default function Accounts() {
     useEffect(() => {
         fetchAccounts();
 
-        // Handle OAuth callback params
         if (searchParams.get('connected') === 'true') {
             const email = searchParams.get('email');
             toast.success(`Gmail connected: ${email || 'Success!'} 🎉`);
@@ -69,22 +70,61 @@ export default function Accounts() {
         } catch { toast.error('Failed'); }
     };
 
-    const updateLimit = async (id, dailyLimit) => {
+    const updateAccountSetting = async (id, patch) => {
         try {
-            await api.patch(`/accounts/${id}`, { dailyLimit: parseInt(dailyLimit) });
-            toast.success('Limit updated');
+            await api.patch(`/accounts/${id}`, patch);
+            toast.success('Account pacing updated');
             fetchAccounts();
-        } catch { toast.error('Failed'); }
+        } catch { toast.error('Failed to update'); }
+    };
+
+    const checkDnsHealth = async (id) => {
+        setCheckingDns(prev => ({ ...prev, [id]: true }));
+        try {
+            const res = await api.get(`/accounts/${id}/dns-health`);
+            setDnsReports(prev => ({ ...prev, [id]: res.data.report }));
+            toast.success(`DNS Score: ${res.data.report.score}/100 (Grade ${res.data.report.grade})`);
+        } catch (err) {
+            toast.error(err.response?.data?.error || 'DNS check failed');
+        } finally {
+            setCheckingDns(prev => ({ ...prev, [id]: false }));
+        }
     };
 
     const healthBg = (h) => h === 'good' ? 'badge-success' : h === 'warning' ? 'badge-warning' : 'badge-danger';
+
+    const activeAccounts = accounts.filter(a => a.isActive && a.health !== 'critical');
+    const totalDailyCapacity = activeAccounts.reduce((sum, a) => sum + (a.dailyLimit || 50), 0);
+    const daysFor1000 = totalDailyCapacity > 0 ? Math.ceil(1000 / totalDailyCapacity) : null;
 
     return (
         <div className="space-y-6">
             <div className="flex items-center justify-between">
                 <div>
                     <h1 className="text-3xl font-bold text-surface-900 dark:text-white">Gmail Accounts</h1>
-                    <p className="text-surface-500 mt-1">Connect your Gmail to start sending emails</p>
+                    <p className="text-surface-500 mt-1">Connect multiple Gmail / Workspace inboxes for anti-spam horizontal rotation</p>
+                </div>
+            </div>
+
+            {/* Safe 1,000+ Email Rotation Capacity Planner */}
+            <div className="glass-card p-5 bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-500/10 dark:to-teal-500/10 border border-emerald-200 dark:border-emerald-500/20">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                        <ShieldCheck className="w-6 h-6 text-emerald-600 mt-0.5 flex-shrink-0" />
+                        <div>
+                            <h3 className="font-bold text-surface-900 dark:text-white text-sm">
+                                Primary Inbox Rotation Capacity: {totalDailyCapacity} emails/day across {activeAccounts.length} active inbox(es)
+                            </h3>
+                            <p className="text-xs text-surface-600 dark:text-surface-400 mt-1">
+                                {totalDailyCapacity === 0
+                                    ? 'Connect Gmail or Google Workspace accounts below. Keeping each inbox at 40–50 emails/day prevents Gmail spam filtering.'
+                                    : daysFor1000 <= 1
+                                        ? 'Your inbox fleet can safely deliver 1,000+ emails/day with automatic round-robin rotation & randomized jitter!'
+                                        : `A 1,000-email campaign will safely drip across ~${daysFor1000} day(s) automatically (or connect ${Math.max(1, 20 - activeAccounts.length)} more warmed inboxes at 50/day to send 1,000/day in 24h without spam).`
+                                }
+                            </p>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -116,7 +156,7 @@ export default function Accounts() {
                 </div>
             </div>
 
-            {/* ⚠️ Important: Google Consent Screen Warning Guide */}
+            {/* Google Consent Screen Warning Guide */}
             <div className="glass-card p-5 bg-gradient-to-r from-amber-50 to-yellow-50 dark:from-amber-500/5 dark:to-yellow-500/5 border border-amber-200 dark:border-amber-500/20">
                 <div className="flex items-start gap-3">
                     <div className="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
@@ -125,8 +165,7 @@ export default function Accounts() {
                     <div>
                         <h4 className="font-semibold text-surface-900 dark:text-white text-sm mb-2">Important: Google "Unverified App" Screen</h4>
                         <p className="text-xs text-surface-600 dark:text-surface-400 mb-3">
-                            When connecting Gmail, Google may show a warning that says <strong>"Google hasn't verified this app"</strong>. 
-                            This is normal for new apps. Follow these steps to proceed:
+                            When connecting Gmail, Google may show a warning that says <strong>"Google hasn't verified this app"</strong>. Follow these steps to proceed:
                         </p>
                         <div className="space-y-2">
                             <div className="flex items-start gap-2">
@@ -142,9 +181,6 @@ export default function Accounts() {
                                 <p className="text-xs text-surface-600 dark:text-surface-400">Click <strong>"Continue"</strong> to grant Gmail access</p>
                             </div>
                         </div>
-                        <p className="text-[10px] text-surface-400 mt-3">
-                            ℹ️ This warning appears because the app is in development mode. Your data is secure — we only use Gmail to send emails on your behalf.
-                        </p>
                     </div>
                 </div>
             </div>
@@ -154,7 +190,7 @@ export default function Accounts() {
                 <Shield className="w-5 h-5 text-green-500 mt-0.5 flex-shrink-0" />
                 <div className="text-sm text-surface-700 dark:text-surface-300">
                     <p className="font-medium mb-1">Your Gmail is Secure</p>
-                    <p className="text-surface-500 text-xs">We use Google's official OAuth2 protocol. Your password is never shared. Emails are sent directly via the Gmail API. You can revoke access anytime from your Google Account settings.</p>
+                    <p className="text-surface-500 text-xs">We use Google's official OAuth2 protocol. Your password is never shared. Emails are sent directly via the Gmail API with RFC-compliant headers and one-click unsubscribe.</p>
                 </div>
             </div>
 
@@ -171,58 +207,120 @@ export default function Accounts() {
                 </div>
             ) : (
                 <div className="grid gap-4">
-                    {accounts.map(a => (
-                        <div key={a._id} className="glass-card p-6 hover:shadow-lg transition-all">
-                            <div className="flex items-center justify-between mb-4">
-                                <div className="flex items-center gap-3">
-                                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-red-500 to-red-600 flex items-center justify-center">
-                                        <Mail className="w-5 h-5 text-white" />
+                    {accounts.map(a => {
+                        const dns = dnsReports[a._id];
+                        return (
+                            <div key={a._id} className="glass-card p-6 hover:shadow-lg transition-all space-y-4">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-red-500 to-red-600 flex items-center justify-center">
+                                            <Mail className="w-5 h-5 text-white" />
+                                        </div>
+                                        <div>
+                                            <div className="font-semibold text-surface-900 dark:text-white">{a.email}</div>
+                                            <div className="text-xs text-surface-400">{a.displayName || 'Gmail Account'} • 🔑 Google OAuth</div>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <button
+                                            onClick={() => checkDnsHealth(a._id)}
+                                            disabled={checkingDns[a._id]}
+                                            className="btn-secondary !py-1.5 !px-3 !text-xs"
+                                        >
+                                            {checkingDns[a._id] ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                                            Check SPF / DKIM / DMARC
+                                        </button>
+                                        <span className={`badge ${healthBg(a.health)}`}>
+                                            <Activity className="w-3 h-3 mr-1" />{a.health}
+                                        </span>
+                                        <button onClick={() => deleteAccount(a._id)} className="p-2 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg text-red-500">
+                                            <Trash2 className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {/* Quota */}
+                                <div>
+                                    <div className="flex justify-between text-sm mb-1.5">
+                                        <span className="text-surface-500">Daily Safe Quota</span>
+                                        <span className="font-medium text-surface-900 dark:text-white">{a.dailySentCount || 0} / {a.dailyLimit || 50}</span>
+                                    </div>
+                                    <div className="w-full bg-surface-200 dark:bg-surface-700 rounded-full h-2.5">
+                                        <div
+                                            className={`h-2.5 rounded-full transition-all ${(a.dailySentCount / (a.dailyLimit || 50)) > 0.9 ? 'bg-red-500' : (a.dailySentCount / (a.dailyLimit || 50)) > 0.7 ? 'bg-yellow-500' : 'bg-gradient-to-r from-primary-500 to-accent-500'}`}
+                                            style={{ width: `${Math.min(((a.dailySentCount || 0) / (a.dailyLimit || 50)) * 100, 100)}%` }}
+                                        />
+                                    </div>
+                                </div>
+
+                                {/* Stats & Pacing Controls */}
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                                    <div className="text-center p-3 rounded-xl bg-surface-50 dark:bg-surface-800">
+                                        <div className="text-lg font-bold text-surface-900 dark:text-white">{a.totalSent || 0}</div>
+                                        <div className="text-xs text-surface-500">Total Sent</div>
+                                    </div>
+                                    <div className="text-center p-3 rounded-xl bg-surface-50 dark:bg-surface-800">
+                                        <div className="text-lg font-bold text-surface-900 dark:text-white">{a.bounceCount || 0}</div>
+                                        <div className="text-xs text-surface-500">Bounces</div>
                                     </div>
                                     <div>
-                                        <div className="font-semibold text-surface-900 dark:text-white">{a.email}</div>
-                                        <div className="text-xs text-surface-400">{a.displayName || 'Gmail Account'} • 🔑 Google OAuth</div>
+                                        <label className="text-xs text-surface-500 block mb-1">Daily Limit (Rec: 45–50)</label>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            max="500"
+                                            defaultValue={a.dailyLimit || 50}
+                                            onBlur={e => updateAccountSetting(a._id, { dailyLimit: parseInt(e.target.value, 10) })}
+                                            className="input !text-sm !py-1.5"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="text-xs text-surface-500 block mb-1">Max / Hour (Rec: 12–15)</label>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            max="60"
+                                            defaultValue={a.maxPerHour || 15}
+                                            onBlur={e => updateAccountSetting(a._id, { maxPerHour: parseInt(e.target.value, 10) })}
+                                            className="input !text-sm !py-1.5"
+                                        />
                                     </div>
                                 </div>
-                                <div className="flex items-center gap-2">
-                                    <span className={`badge ${healthBg(a.health)}`}>
-                                        <Activity className="w-3 h-3 mr-1" />{a.health}
-                                    </span>
-                                    <button onClick={() => deleteAccount(a._id)} className="p-2 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg text-red-500">
-                                        <Trash2 className="w-4 h-4" />
-                                    </button>
-                                </div>
-                            </div>
 
-                            {/* Quota */}
-                            <div className="mb-4">
-                                <div className="flex justify-between text-sm mb-1.5">
-                                    <span className="text-surface-500">Daily Quota</span>
-                                    <span className="font-medium text-surface-900 dark:text-white">{a.dailySentCount} / {a.dailyLimit}</span>
-                                </div>
-                                <div className="w-full bg-surface-200 dark:bg-surface-700 rounded-full h-2.5">
-                                    <div className={`h-2.5 rounded-full transition-all ${a.dailySentCount / a.dailyLimit > 0.9 ? 'bg-red-500' : a.dailySentCount / a.dailyLimit > 0.7 ? 'bg-yellow-500' : 'bg-gradient-to-r from-primary-500 to-accent-500'}`}
-                                        style={{ width: `${Math.min((a.dailySentCount / a.dailyLimit) * 100, 100)}%` }} />
-                                </div>
+                                {/* DNS Health Report */}
+                                {dns && (
+                                    <div className="p-4 rounded-xl bg-surface-50 dark:bg-surface-800/60 border border-surface-200 dark:border-surface-700 space-y-2.5">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-xs font-bold uppercase tracking-wider text-surface-700 dark:text-surface-300">
+                                                DNS Reputation Audit ({dns.domain})
+                                            </span>
+                                            <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${dns.score >= 80 ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-800'}`}>
+                                                {dns.score}/100 (Grade {dns.grade})
+                                            </span>
+                                        </div>
+                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                                            {[
+                                                { label: 'MX', ok: dns.mx?.valid },
+                                                { label: 'SPF', ok: dns.spf?.valid },
+                                                { label: 'DKIM', ok: dns.dkim?.valid },
+                                                { label: 'DMARC', ok: dns.dmarc?.valid },
+                                            ].map(item => (
+                                                <div key={item.label} className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border ${item.ok ? 'bg-green-50 border-green-200 text-green-800 dark:bg-green-900/20 dark:border-green-800 dark:text-green-300' : 'bg-red-50 border-red-200 text-red-700 dark:bg-red-900/20 dark:border-red-800 dark:text-red-300'}`}>
+                                                    {item.ok ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
+                                                    <span className="font-semibold">{item.label}: {item.ok ? 'Pass' : 'Missing'}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        {dns.recommendations?.length > 0 && (
+                                            <ul className="text-xs text-surface-600 dark:text-surface-400 list-disc pl-4 space-y-1">
+                                                {dns.recommendations.map((rec, idx) => <li key={idx}>{rec}</li>)}
+                                            </ul>
+                                        )}
+                                    </div>
+                                )}
                             </div>
-
-                            {/* Stats */}
-                            <div className="grid grid-cols-3 gap-4">
-                                <div className="text-center p-3 rounded-xl bg-surface-50 dark:bg-surface-800">
-                                    <div className="text-lg font-bold text-surface-900 dark:text-white">{a.totalSent || 0}</div>
-                                    <div className="text-xs text-surface-500">Total Sent</div>
-                                </div>
-                                <div className="text-center p-3 rounded-xl bg-surface-50 dark:bg-surface-800">
-                                    <div className="text-lg font-bold text-surface-900 dark:text-white">{a.bounceCount || 0}</div>
-                                    <div className="text-xs text-surface-500">Bounces</div>
-                                </div>
-                                <div>
-                                    <label className="text-xs text-surface-500 block mb-1">Daily Limit</label>
-                                    <input type="number" defaultValue={a.dailyLimit} onBlur={e => updateLimit(a._id, e.target.value)}
-                                        className="input !text-sm !py-1.5" />
-                                </div>
-                            </div>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
         </div>

@@ -82,8 +82,13 @@ const campaignSchema = new mongoose.Schema({
         validate: [v => v.length <= 10000, '{PATH} exceeds the limit of 10000 recipients per campaign']
     },
     accountIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'GmailAccount' }],
-    delay: { type: Number, default: 5 }, // seconds between emails
+    delay: { type: Number, default: 45 }, // seconds between emails per mailbox
     dailyLimit: { type: Number, default: 200 },
+    trackOpens: { type: Boolean, default: false },
+    trackClicks: { type: Boolean, default: false },
+    plainTextOnly: { type: Boolean, default: false },
+    includeUnsubscribe: { type: Boolean, default: true },
+    autoPauseBounceRate: { type: Number, default: 8 },
     scheduledAt: Date,
     followUps: [followUpSchema],
     stats: {

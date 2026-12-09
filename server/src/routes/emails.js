@@ -10,7 +10,8 @@ import EmailLog from '../models/EmailLog.js';
 import { sendEmail } from '../services/emailSender.js';
 import { selectAccount, replyViaScript } from '../services/gmailScript.js';
 import { replyViaOAuth } from '../services/gmailOAuth.js';
-import { replaceMergeTags } from '../utils/mergetags.js';
+import { personalizeContent } from '../utils/mergetags.js';
+import { analyzeEmailDeliverability } from '../services/deliverability.js';
 import User from '../models/User.js';
 import env from '../config/env.js';
 
@@ -64,10 +65,30 @@ router.post('/test-email', auth, async (req, res) => {
     }
 });
 
+// Local fast spam/deliverability check (works without external AI quota)
+router.post('/deliverability-check', auth, async (req, res) => {
+    try {
+        const { subject, htmlBody, plainBody, recipientCount = 1, accountCount = 1, trackOpens = false, trackClicks = false, plainTextOnly = false } = req.body || {};
+        const analysis = analyzeEmailDeliverability({
+            subject,
+            htmlBody,
+            plainBody,
+            recipientCount,
+            accountCount,
+            trackOpens,
+            trackClicks,
+            plainTextOnly,
+        });
+        res.json({ analysis });
+    } catch (error) {
+        res.status(500).json({ error: 'Deliverability check failed' });
+    }
+});
+
 // Send single email
 router.post('/send-single', auth, async (req, res) => {
     try {
-        const { to, subject, htmlBody, plainBody, accountId, cc, bcc, attachments } = req.body;
+        const { to, subject, htmlBody, plainBody, accountId, cc, bcc, attachments, trackOpens = false, trackClicks = false, plainTextOnly = false } = req.body;
         if (!to || !subject || !htmlBody) {
             return res.status(400).json({ error: 'To, subject, and body are required' });
         }
@@ -88,7 +109,7 @@ router.post('/send-single', auth, async (req, res) => {
         const finalHtmlBody = htmlBody + (signature ? `<br><br>${signature}` : '');
 
         const result = await sendEmail(account, {
-            to, subject, htmlBody: finalHtmlBody, plainBody, contact, userId: req.user.id, cc, bcc, attachments,
+            to, subject, htmlBody: finalHtmlBody, plainBody, contact, userId: req.user.id, cc, bcc, attachments, trackOpens, trackClicks, plainTextOnly,
         });
 
         if (result.success) {
@@ -123,18 +144,19 @@ router.post('/send-followup', auth, async (req, res) => {
 
         // Generate tracking for the follow-up
         const trackingId = uuidv4();
-        const trackingPixel = `<img src="${env.SERVER_URL}/t/${trackingId}/open" width="1" height="1" style="display:none" alt="" />`;
+        const trackingPixel = `<img src="${env.SERVER_URL}/t/${trackingId}/open" width="1" height="1" border="0" style="width:1px;height:1px;opacity:0;border:0;outline:none;" alt="" />`;
         const user = await User.findById(req.user.id).select('settings.signature');
         const signature = user?.settings?.signature || '';
-        const bodyWithSig = htmlBody + (signature ? `<br><br>${signature}` : '');
+        const personalizedBody = personalizeContent(htmlBody, { email: originalEmail.to, name: '' });
+        const bodyWithSig = personalizedBody + (signature ? `<br><br>${signature}` : '');
 
         let trackedHtml = bodyWithSig.replace(
             /href="(https?:\/\/[^"]+)"/g,
-            (match, url) => `href="${env.SERVER_URL}/t/${trackingId}/click?url=${encodeURIComponent(url)}"`
+            (match, url) => url.includes('/t/unsubscribe/') ? match : `href="${env.SERVER_URL}/t/${trackingId}/click?url=${encodeURIComponent(url)}"`
         );
         trackedHtml += trackingPixel;
 
-        const mergedPlain = plainBody || htmlBody
+        const mergedPlain = plainBody ? personalizeContent(plainBody, { email: originalEmail.to, name: '' }) : personalizedBody
             .replace(/<br\s*\/?>/gi, '\n')
             .replace(/<\/p>/gi, '\n\n')
             .replace(/<[^>]+>/g, '')
@@ -242,18 +264,19 @@ router.post('/send-bulk-followup', auth, async (req, res) => {
 
                 // Tracking
                 const trackingId = uuidv4();
-                const trackingPixel = `<img src="${env.SERVER_URL}/t/${trackingId}/open" width="1" height="1" style="display:none" alt="" />`;
+                const trackingPixel = `<img src="${env.SERVER_URL}/t/${trackingId}/open" width="1" height="1" border="0" style="width:1px;height:1px;opacity:0;border:0;outline:none;" alt="" />`;
                 const user = await User.findById(req.user.id).select('settings.signature');
                 const signature = user?.settings?.signature || '';
-                const bodyWithSig = htmlBody + (signature ? `<br><br>${signature}` : '');
+                const personalizedBody = personalizeContent(htmlBody, { email: originalEmail.to, name: '' });
+                const bodyWithSig = personalizedBody + (signature ? `<br><br>${signature}` : '');
 
                 let trackedHtml = bodyWithSig.replace(
                     /href="(https?:\/\/[^"]+)"/g,
-                    (match, url) => `href="${env.SERVER_URL}/t/${trackingId}/click?url=${encodeURIComponent(url)}"`
+                    (match, url) => url.includes('/t/unsubscribe/') ? match : `href="${env.SERVER_URL}/t/${trackingId}/click?url=${encodeURIComponent(url)}"`
                 );
                 trackedHtml += trackingPixel;
 
-                const mergedPlain = plainBody || htmlBody
+                const mergedPlain = plainBody ? personalizeContent(plainBody, { email: originalEmail.to, name: '' }) : personalizedBody
                     .replace(/<br\s*\/?>/gi, '\n')
                     .replace(/<\/p>/gi, '\n\n')
                     .replace(/<[^>]+>/g, '')

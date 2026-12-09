@@ -11,7 +11,7 @@ import { replyViaScript } from './gmailScript.js';
 import { replyViaOAuth } from './gmailOAuth.js';
 import { selectAccount } from './gmailScript.js';
 import { syncInboundReplies } from './inboxSyncService.js';
-import { replaceMergeTags } from '../utils/mergetags.js';
+import { personalizeContent } from '../utils/mergetags.js';
 import env from '../config/env.js';
 
 /**
@@ -248,19 +248,23 @@ const processRecipientFollowUp = async (campaign, recipient) => {
             company: recipient.company || '',
             customFields: recipient.customFields ? Object.fromEntries(recipient.customFields) : {},
         };
-        const mergedSubject = replaceMergeTags(followUpSubject, contact);
-        let mergedHtml = replaceMergeTags(followUpStep.htmlBody || '', contact);
+        const mergedSubject = personalizeContent(followUpSubject, contact);
+        let mergedHtml = personalizeContent(followUpStep.htmlBody || '', contact);
 
-        // Add tracking pixel and link wrapping
-        mergedHtml = mergedHtml.replace(
-            /href="(https?:\/\/[^"]+)"/g,
-            (match, url) => `href="${env.SERVER_URL}/t/${trackingId}/click?url=${encodeURIComponent(url)}"`
-        );
-        const trackingPixel = `<img src="${env.SERVER_URL}/t/${trackingId}/open" width="1" height="1" style="display:none" alt="" />`;
-        mergedHtml += trackingPixel;
+        // Respect campaign tracking settings for maximum deliverability
+        if (campaign.trackClicks && !campaign.plainTextOnly) {
+            mergedHtml = mergedHtml.replace(
+                /href="(https?:\/\/[^"]+)"/gi,
+                (match, url) => url.includes('/t/unsubscribe/') ? match : `href="${env.SERVER_URL}/t/${trackingId}/click?url=${encodeURIComponent(url)}"`
+            );
+        }
+        if (campaign.trackOpens && !campaign.plainTextOnly) {
+            const trackingPixel = `<img src="${env.SERVER_URL}/t/${trackingId}/open" width="1" height="1" border="0" style="width:1px;height:1px;opacity:0;border:0;outline:none;" alt="" />`;
+            mergedHtml += trackingPixel;
+        }
 
         const plainBody = followUpStep.plainBody
-            ? replaceMergeTags(followUpStep.plainBody, contact)
+            ? personalizeContent(followUpStep.plainBody, contact)
             : mergedHtml.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n\n').replace(/<[^>]+>/g, '').trim();
 
         // 7. Create email log

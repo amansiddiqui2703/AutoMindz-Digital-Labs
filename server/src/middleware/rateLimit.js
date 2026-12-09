@@ -137,7 +137,19 @@ export const apiLimiter = rateLimit({
     standardHeaders: true,
     legacyHeaders: false,
     skipSuccessfulRequests: false,
+    skip: (req) =>
+        req.originalUrl.startsWith('/api/v1/finder/') ||
+        req.originalUrl.startsWith('/api/v1/advanced-finder/'),
     store: createResilientStore('rl:api:'),
+});
+
+export const finderLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 450,
+    message: { error: 'Email finder rate limit exceeded. Please wait a few minutes before scanning more websites.' },
+    standardHeaders: true,
+    legacyHeaders: false,
+    store: createResilientStore('rl:finder:'),
 });
 
 export const authLimiter = rateLimit({

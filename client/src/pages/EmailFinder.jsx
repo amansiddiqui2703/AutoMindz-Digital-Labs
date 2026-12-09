@@ -1,9 +1,11 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useMemo } from 'react';
 import api from '../api/client';
 import toast from 'react-hot-toast';
+import { parseWebsiteList, exportFinderResultsCSV } from '../utils/domainParser';
 import {
-    Search, Globe, Plus, Download, Loader2, CheckCircle, AlertCircle, Mail, XCircle, FileText, Play, StopCircle, PieChart,
-    Phone, Facebook, Linkedin, Twitter, Instagram, Info
+    Globe, Plus, Download, Loader2, CheckCircle, AlertCircle, Mail, XCircle, FileText,
+    Play, StopCircle, PieChart, Phone, Facebook, Linkedin, Twitter, Instagram, Info,
+    Copy, Check, RotateCw, Upload, Trash2, Shield
 } from 'lucide-react';
 
 export default function EmailFinder() {
@@ -13,92 +15,154 @@ export default function EmailFinder() {
     const [advancedMode, setAdvancedMode] = useState(false);
     const [selectedEmails, setSelectedEmails] = useState(new Set());
     const [progress, setProgress] = useState({ current: 0, total: 0, scanningUrl: '' });
+    const [statusFilter, setStatusFilter] = useState('all'); // all | found | contact_form_only | not_found
+    const [copiedAll, setCopiedAll] = useState(false);
 
     const stopRef = useRef(false);
+    const fileInputRef = useRef(null);
 
-    const processDomains = async (domains) => {
+    const parsedInput = useMemo(() => parseWebsiteList(domainInput, 100), [domainInput]);
+
+    const visitSingleWebsite = async (domain) => {
+        try {
+            const endpoint = advancedMode ? '/advanced-finder/search' : '/finder/search';
+            const res = await api.post(endpoint, { domain });
+            return res.data.result;
+        } catch (e) {
+            return {
+                url: domain,
+                domain,
+                status: 'error',
+                error: e.response?.data?.error || 'Search failed',
+                emails: { contact: [], editorial: [], advertising: [], support: [], other: [] },
+                all_emails_flat: [],
+                pages_checked: [],
+                phones: [],
+                socials: { linkedin: '', twitter: '', facebook: '', instagram: '' },
+                title: '',
+                description: '',
+                notes: e.response?.data?.error || 'Could not visit website.',
+            };
+        }
+    };
+
+    const processDomainsOneByOne = async (domains, appendToExisting = false) => {
         setLoading(true);
         stopRef.current = false;
-        setProgress({ current: 0, total: domains.length, scanningUrl: domains[0] });
+        setProgress({ current: 0, total: domains.length, scanningUrl: domains[0] || '' });
 
-        setResults([]);
-        setSelectedEmails(new Set());
+        let workingResults = appendToExisting ? [...results] : [];
+        if (!appendToExisting) {
+            setResults([]);
+            setSelectedEmails(new Set());
+        }
 
-        const batchSize = 15;
-        let count = 0;
-
-        for (let i = 0; i < domains.length; i += batchSize) {
+        for (let i = 0; i < domains.length; i++) {
             if (stopRef.current) break;
-            const batch = domains.slice(i, i + batchSize);
 
-            // Send requests concurrently and await all per batch
-            const batchPromises = batch.map(async (domain) => {
-                try {
-                    const endpoint = advancedMode ? '/advanced-finder/search' : '/finder/search';
-                    const res = await api.post(endpoint, { domain });
-                    return res.data.result;
-                } catch (e) {
-                    return {
-                        url: domain,
-                        domain,
-                        status: 'error',
-                        error: e.response?.data?.error || 'Search failed',
-                        emails: { contact: [], editorial: [], advertising: [], support: [], other: [] },
-                        all_emails_flat: [],
-                        phones: [],
-                        socials: { linkedin: '', twitter: '', facebook: '', instagram: '' },
-                        title: '',
-                        description: ''
-                    };
-                }
+            const currentDomain = domains[i];
+            setProgress({ current: i, total: domains.length, scanningUrl: currentDomain });
+
+            const item = await visitSingleWebsite(currentDomain);
+            if (stopRef.current) break;
+
+            if (appendToExisting) {
+                const idx = workingResults.findIndex((r) => (r.url === item.url || r.domain === item.domain || r.domain === currentDomain));
+                if (idx >= 0) workingResults[idx] = item;
+                else workingResults.push(item);
+            } else {
+                workingResults.push(item);
+            }
+
+            setResults([...workingResults]);
+            setProgress({
+                current: i + 1,
+                total: domains.length,
+                scanningUrl: i + 1 < domains.length ? domains[i + 1] : 'Done',
             });
-
-            // Update state dynamically as each finishes within batch
-            await Promise.all(batchPromises.map(p => p.then(item => {
-                if (stopRef.current) return;
-                setResults(prev => [...prev, item]);
-                count++;
-                setProgress({ current: count, total: domains.length, scanningUrl: count < domains.length ? domains[count] : 'Done' });
-            })));
         }
 
         setLoading(false);
-        if (!stopRef.current && domains.length > 0) toast.success(`Scanning complete. Found emails for ${results.filter(r => r.status === 'found').length} domains.`);
+        if (!stopRef.current && domains.length > 0) {
+            const foundSites = workingResults.filter((r) => r.status === 'found').length;
+            const totalEmails = workingResults.reduce((sum, r) => sum + (r.all_emails_flat?.length || 0), 0);
+            toast.success(`Visited ${domains.length} website(s) 1-by-1. Found ${totalEmails} emails across ${foundSites} sites!`);
+        }
     };
 
     const handleSearch = () => {
-        const domains = domainInput.split(/[\n,;\t]+/).map(d => d.trim().replace(/^['"\(\[]+|['"\)\]]+$/g, '')).filter(Boolean);
-        if (!domains.length) return toast.error('Enter at least one domain');
-        if (domains.length > 200) return toast.error('Maximum 200 domains per search allowed');
-        processDomains(domains);
+        if (!parsedInput.websites.length) {
+            return toast.error('Paste at least 1 valid website URL or domain');
+        }
+        if (parsedInput.truncated) {
+            toast(`Scanning first 100 unique websites (${parsedInput.totalUnique} entered).`, { icon: 'ℹ️' });
+        }
+        processDomainsOneByOne(parsedInput.websites, false);
+    };
+
+    const handleRetryFailed = () => {
+        const failedDomains = results
+            .filter((r) => ['error', 'timeout', 'blocked', 'not_found'].includes(r.status))
+            .map((r) => r.url || r.domain)
+            .filter(Boolean);
+        if (!failedDomains.length) return toast('No failed or empty websites to retry');
+        processDomainsOneByOne(failedDomains, true);
     };
 
     const stopSearch = () => {
         stopRef.current = true;
         setLoading(false);
-        toast('Stopped search early');
+        toast('Stopped visiting remaining websites');
+    };
+
+    const handleFileUpload = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+            const content = String(evt.target?.result || '');
+            const parsed = parseWebsiteList(content, 100);
+            if (!parsed.websites.length) {
+                toast.error('No valid website URLs found in file');
+                return;
+            }
+            setDomainInput(parsed.websites.join('\n'));
+            toast.success(`Loaded ${parsed.websites.length} unique websites from ${file.name}`);
+        };
+        reader.readAsText(file);
+        e.target.value = '';
     };
 
     const toggleEmail = (email) => {
-        setSelectedEmails(prev => {
+        setSelectedEmails((prev) => {
             const next = new Set(prev);
-            if (next.has(email)) next.delete(email); else next.add(email);
+            if (next.has(email)) next.delete(email);
+            else next.add(email);
             return next;
         });
     };
 
     const selectAll = () => {
-        const allEmails = results.flatMap(r => r.all_emails_flat || []);
+        const allEmails = results.flatMap((r) => r.all_emails_flat || []);
         setSelectedEmails(new Set(allEmails));
+    };
+
+    const copyAllEmails = () => {
+        const allEmails = [...new Set(results.flatMap((r) => r.all_emails_flat || []))];
+        if (!allEmails.length) return toast.error('No emails found to copy');
+        navigator.clipboard.writeText(allEmails.join('\n'));
+        setCopiedAll(true);
+        toast.success(`Copied ${allEmails.length} unique emails!`);
+        setTimeout(() => setCopiedAll(false), 2000);
     };
 
     const addToContacts = async () => {
         if (selectedEmails.size === 0) return toast.error('Select emails first');
         try {
-            const emailsMapping = [...selectedEmails].map(email => {
-                const result = results.find(r => (r.all_emails_flat || []).includes(email));
-                return { 
-                    email, 
+            const emailsMapping = [...selectedEmails].map((email) => {
+                const result = results.find((r) => (r.all_emails_flat || []).includes(email));
+                return {
+                    email,
                     domain: result?.domain || '',
                     phone: result?.phones?.[0] || '',
                     linkedin: result?.socials?.linkedin || '',
@@ -112,23 +176,15 @@ export default function EmailFinder() {
             const res = await api.post('/finder/add-to-contacts', { emails: emailsMapping });
             toast.success(`Added ${res.data.added} contacts`);
             setSelectedEmails(new Set());
-        } catch { toast.error('Failed to add contacts'); }
+        } catch (err) {
+            toast.error(err.response?.data?.error || 'Failed to add contacts');
+        }
     };
 
     const exportCSV = () => {
-        let csv = 'Website URL,Domain,Title,Description,Phones,LinkedIn,Twitter,Facebook,Instagram,Status,Contact Emails,Editorial Emails,Advertising Emails,Support Emails,Other Emails,All Emails (Combined),Contact Form URL,Pages Checked,Confidence,Notes\n';
-
-        results.forEach(r => {
-            const escape = (str) => `"${(str || '').toString().replace(/"/g, '""')}"`;
-            const joiner = (arr) => escape((arr || []).join('; '));
-
-            csv += `${escape(r.url)},${escape(r.domain)},${escape(r.title)},${escape(r.description)},${joiner(r.phones)},${escape(r.socials?.linkedin)},${escape(r.socials?.twitter)},${escape(r.socials?.facebook)},${escape(r.socials?.instagram)},${escape(r.status)},${joiner(r.emails?.contact)},${joiner(r.emails?.editorial)},${joiner(r.emails?.advertising)},${joiner(r.emails?.support)},${joiner(r.emails?.other)},${joiner(r.all_emails_flat)},${escape(r.contact_form_url)},${joiner(r.pages_checked)},${escape(r.confidence)},${escape(r.notes || r.error)}\n`;
-        });
-
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a'); a.href = url; a.download = `email_finder_results_${new Date().toISOString().split('T')[0]}.csv`; a.click();
-        URL.revokeObjectURL(url);
+        if (!results.length) return;
+        exportFinderResultsCSV(results, 'email_finder_results');
+        toast.success('CSV exported!');
     };
 
     const getStatusBadge = (status) => {
@@ -139,100 +195,158 @@ export default function EmailFinder() {
             case 'timeout': return <span className="badge badge-danger"><AlertCircle className="w-3 h-3 mr-1" /> Timeout</span>;
             case 'blocked': return <span className="badge badge-danger"><XCircle className="w-3 h-3 mr-1" /> Blocked</span>;
             case 'error': return <span className="badge badge-danger"><AlertCircle className="w-3 h-3 mr-1" /> Error</span>;
-            default: return <span className="badge badge-info"><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Scanning</span>;
+            default: return <span className="badge badge-info"><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Visiting</span>;
         }
     };
 
-    // Calculate Summary Stats
-    const totalFound = results.filter(r => r.status === 'found').length;
-    const totalForms = results.filter(r => r.status === 'contact_form_only').length;
-    const totalNotFound = results.filter(r => r.status === 'not_found' || r.status === 'error' || r.status === 'timeout' || r.status === 'blocked').length;
+    const totalFound = results.filter((r) => r.status === 'found').length;
+    const totalForms = results.filter((r) => r.status === 'contact_form_only').length;
+    const totalNotFound = results.filter((r) => ['not_found', 'error', 'timeout', 'blocked'].includes(r.status)).length;
     const successRate = results.length > 0 ? Math.round(((totalFound + totalForms) / results.length) * 100) : 0;
     const totalEmailsScraped = results.reduce((sum, r) => sum + (r.all_emails_flat?.length || 0), 0);
     const progressPercent = progress.total > 0 ? Math.round((progress.current / progress.total) * 100) : 0;
+
+    const filteredResults = results.filter((r) => {
+        if (statusFilter === 'all') return true;
+        if (statusFilter === 'found') return r.status === 'found';
+        if (statusFilter === 'contact_form_only') return r.status === 'contact_form_only';
+        return ['not_found', 'error', 'timeout', 'blocked'].includes(r.status);
+    });
 
     return (
         <div className="space-y-6">
             <div>
                 <h1 className="text-3xl font-bold text-surface-900 dark:text-white">Email Hunter Agent</h1>
-                <p className="text-surface-500 mt-1">Autonomous web intelligence agent to extract business emails.</p>
+                <p className="text-surface-500 mt-1">Paste up to 100 websites — our crawler visits each site one-by-one (homepage, contact, about, team, privacy) to extract MX-verified emails.</p>
             </div>
 
             <div className="glass-card p-6">
-                <div className="flex items-center gap-2 mb-4">
+                <div className="flex flex-wrap items-center gap-2 mb-4">
                     <Globe className="w-5 h-5 text-primary-500" />
-                    <h3 className="font-semibold text-surface-900 dark:text-white">Website URLs</h3>
-                    <span className="text-xs text-surface-400 font-normal ml-auto">Paste up to 200 URLs (one per line)</span>
+                    <h3 className="font-semibold text-surface-900 dark:text-white">Paste up to 100 Website URLs</h3>
+                    <div className="ml-auto flex items-center gap-3">
+                        <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${parsedInput.truncated ? 'bg-amber-100 text-amber-700' : 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300'}`}>
+                            {parsedInput.websites.length} / 100 websites ready
+                            {parsedInput.duplicatesRemoved > 0 && ` (${parsedInput.duplicatesRemoved} duplicates removed)`}
+                        </span>
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept=".csv,.txt"
+                            onChange={handleFileUpload}
+                            className="hidden"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            disabled={loading}
+                            className="btn-secondary !py-1 !px-2.5 !text-xs"
+                        >
+                            <Upload className="w-3.5 h-3.5" /> Import CSV/TXT
+                        </button>
+                        {domainInput && !loading && (
+                            <button
+                                type="button"
+                                onClick={() => setDomainInput('')}
+                                className="text-xs text-surface-400 hover:text-red-500 flex items-center gap-1"
+                            >
+                                <Trash2 className="w-3.5 h-3.5" /> Clear
+                            </button>
+                        )}
+                    </div>
                 </div>
 
                 <textarea
                     value={domainInput}
-                    onChange={e => setDomainInput(e.target.value)}
-                    className="input resize-y min-h-[120px] font-mono text-sm leading-relaxed whitespace-nowrap"
-                    placeholder="example.com&#10;https://another-domain.com&#10;technewsworld.com"
-                    rows={6}
+                    onChange={(e) => setDomainInput(e.target.value)}
+                    className="input resize-y min-h-[160px] font-mono text-sm leading-relaxed"
+                    placeholder={"Paste up to 100 websites (one per line or comma-separated):\nexample.com\nhttps://another-domain.com/contact\ntechnewsworld.com"}
+                    rows={7}
                     disabled={loading}
                 />
 
-                <div className="flex items-center gap-3 mt-4 mb-2">
+                {parsedInput.truncated && (
+                    <p className="text-xs text-amber-600 mt-2">
+                        You pasted {parsedInput.totalUnique} unique websites. The first 100 websites will be visited sequentially.
+                    </p>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-4 mt-4">
                     <label className="flex items-center gap-2 cursor-pointer">
-                        <input 
-                            type="checkbox" 
+                        <input
+                            type="checkbox"
                             checked={advancedMode}
                             onChange={(e) => setAdvancedMode(e.target.checked)}
                             className="w-4 h-4 rounded border-surface-300 text-primary-500 focus:ring-primary-500"
                             disabled={loading}
                         />
-                        <span className="text-sm font-medium text-surface-700 dark:text-surface-300">Enable Advanced Stealth Mode (Bypass Cloudflare/Bots)</span>
+                        <span className="text-sm font-medium text-surface-700 dark:text-surface-300 flex items-center gap-1.5">
+                            <Shield className="w-4 h-4 text-primary-500" />
+                            Enable Stealth Browser Mode (Auto-bypasses Cloudflare &amp; JS-rendered sites)
+                        </span>
                     </label>
-                </div>
 
-                <div className="flex gap-3 mt-2">
-                    {!loading ? (
-                        <button onClick={handleSearch} className="btn-primary w-full sm:w-auto px-8">
-                            <Play className="w-4 h-4 mr-2" fill="currentColor" />
-                            Start Agent
-                        </button>
-                    ) : (
-                        <button onClick={stopSearch} className="btn-danger w-full sm:w-auto px-8">
-                            <StopCircle className="w-4 h-4 mr-2" />
-                            Stop Agent
-                        </button>
-                    )}
+                    <div className="flex gap-3">
+                        {!loading ? (
+                            <button onClick={handleSearch} className="btn-primary w-full sm:w-auto px-8">
+                                <Play className="w-4 h-4 mr-2" fill="currentColor" />
+                                Visit Websites 1-by-1 ({parsedInput.websites.length})
+                            </button>
+                        ) : (
+                            <button onClick={stopSearch} className="btn-danger w-full sm:w-auto px-8">
+                                <StopCircle className="w-4 h-4 mr-2" />
+                                Stop Scanning
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
 
             {/* Live Progress Panel */}
             {(loading || results.length > 0) && (
                 <div className="glass-card p-6 border-l-4 border-l-primary-500">
-                    <div className="flex justify-between items-end mb-4">
+                    <div className="flex flex-wrap justify-between items-end gap-4 mb-4">
                         <div>
                             <h3 className="font-semibold text-surface-900 dark:text-white flex items-center gap-2">
                                 <PieChart className="w-4 h-4 text-primary-500" />
-                                Agent Dashboard
+                                Live Sequential Crawler Dashboard
                             </h3>
-                            {loading && (
+                            {loading ? (
                                 <p className="text-sm text-surface-500 mt-1 flex items-center gap-2 animate-pulse">
-                                    <Loader2 className="w-3 h-3 animate-spin text-primary-500" />
-                                    Scanning site {progress.current + 1}/{progress.total} — {progress.scanningUrl}
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin text-primary-500" />
+                                    Visiting website {Math.min(progress.current + 1, progress.total)} / {progress.total}:{' '}
+                                    <span className="font-mono font-semibold text-primary-600 dark:text-primary-400">{progress.scanningUrl}</span>
+                                </p>
+                            ) : (
+                                <p className="text-xs text-surface-500 mt-1">
+                                    Completed visiting {results.length} of {progress.total} websites.
                                 </p>
                             )}
                         </div>
-                        <div className="flex gap-2">
-                            <button onClick={selectAll} className="btn-secondary !text-sm">Select All</button>
+                        <div className="flex flex-wrap gap-2">
+                            {!loading && totalNotFound > 0 && (
+                                <button onClick={handleRetryFailed} className="btn-secondary !text-sm">
+                                    <RotateCw className="w-3.5 h-3.5" /> Retry Failed ({totalNotFound})
+                                </button>
+                            )}
+                            <button onClick={selectAll} disabled={totalEmailsScraped === 0} className="btn-secondary !text-sm">Select All</button>
+                            <button onClick={copyAllEmails} disabled={totalEmailsScraped === 0} className="btn-secondary !text-sm">
+                                {copiedAll ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                                {copiedAll ? 'Copied!' : 'Copy All Emails'}
+                            </button>
                             <button onClick={addToContacts} disabled={selectedEmails.size === 0} className="btn-primary !text-sm">
-                                <Plus className="w-3 h-3" /> Add Contacts ({selectedEmails.size})
+                                <Plus className="w-3.5 h-3.5" /> Add Contacts ({selectedEmails.size})
                             </button>
                             <button onClick={exportCSV} disabled={results.length === 0} className="btn-secondary !text-sm">
-                                <Download className="w-3 h-3 text-primary-600" /> Export CSV
+                                <Download className="w-3.5 h-3.5 text-primary-600" /> Export CSV
                             </button>
                         </div>
                     </div>
 
                     {/* Summary Stats Bar */}
-                    <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-6 pt-4 border-t border-surface-200 dark:border-surface-700">
+                    <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-4 pt-4 border-t border-surface-200 dark:border-surface-700">
                         <div className="p-3 bg-surface-50 dark:bg-surface-800 rounded-lg">
-                            <div className="text-xs text-surface-500 uppercase tracking-wider font-semibold">Total Sites</div>
+                            <div className="text-xs text-surface-500 uppercase tracking-wider font-semibold">Sites Visited</div>
                             <div className="text-xl font-bold text-surface-900 dark:text-white mt-1">{results.length} / {progress.total}</div>
                         </div>
                         <div className="p-3 bg-green-50 dark:bg-green-900/20 rounded-lg border border-green-100 dark:border-green-800/30">
@@ -255,40 +369,67 @@ export default function EmailFinder() {
 
                     {/* Progress Bar */}
                     {loading && (
-                        <div className="w-full bg-surface-200 dark:bg-surface-800 rounded-full h-2.5 mb-6 overflow-hidden">
+                        <div className="w-full bg-surface-200 dark:bg-surface-800 rounded-full h-2.5 mb-4 overflow-hidden">
                             <div className="bg-primary-500 h-2.5 rounded-full transition-all duration-300 ease-out relative" style={{ width: `${progressPercent}%` }}>
-                                <div className="absolute inset-0 bg-white/20 animate-pulse"></div>
+                                <div className="absolute inset-0 bg-white/20 animate-pulse" />
                             </div>
+                        </div>
+                    )}
+
+                    {/* Filter Pills */}
+                    {results.length > 0 && (
+                        <div className="flex flex-wrap gap-2 pt-2">
+                            {[
+                                { id: 'all', label: `All (${results.length})` },
+                                { id: 'found', label: `Emails Found (${totalFound})` },
+                                { id: 'contact_form_only', label: `Form Only (${totalForms})` },
+                                { id: 'not_found', label: `Not Found / Errors (${totalNotFound})` },
+                            ].map((tab) => (
+                                <button
+                                    key={tab.id}
+                                    onClick={() => setStatusFilter(tab.id)}
+                                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${statusFilter === tab.id
+                                        ? 'bg-primary-500 text-white'
+                                        : 'bg-surface-100 dark:bg-surface-800 text-surface-600 dark:text-surface-300 hover:bg-surface-200'}`}
+                                >
+                                    {tab.label}
+                                </button>
+                            ))}
                         </div>
                     )}
                 </div>
             )}
 
             {/* Results List */}
-            {results.length > 0 && (
+            {filteredResults.length > 0 && (
                 <div className="space-y-4">
-                    {[...results].reverse().map((r, i) => (
-                        <div key={i} className="glass-card p-5 animate-in slide-in-from-left max-h-[500px] overflow-auto">
-                            <div className="flex items-center justify-between mb-3 border-b border-surface-100 dark:border-surface-800 pb-3">
-                                <div className="flex items-center gap-2">
-                                    <Globe className="w-4 h-4 text-primary-500" />
-                                    <span className="font-semibold text-surface-900 dark:text-white">{r.domain}</span>
+                    {[...filteredResults].reverse().map((r, i) => (
+                        <div key={`${r.domain}-${i}`} className="glass-card p-5 animate-in slide-in-from-left max-h-[500px] overflow-auto">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-3 border-b border-surface-100 dark:border-surface-800 pb-3">
+                                <div className="flex items-center gap-2 min-w-0">
+                                    <Globe className="w-4 h-4 text-primary-500 flex-shrink-0" />
+                                    <span className="font-semibold text-surface-900 dark:text-white truncate">{r.domain}</span>
                                     {r.pages_checked?.length > 0 && (
-                                        <span className="text-xs text-surface-400 hidden sm:inline-block">({r.pages_checked.length} pages checked)</span>
+                                        <span className="text-xs text-surface-400 hidden sm:inline-block" title={r.pages_checked.join(', ')}>
+                                            ({r.pages_checked.length} pages: {r.pages_checked.slice(0, 4).join(', ')}{r.pages_checked.length > 4 ? '…' : ''})
+                                        </span>
                                     )}
                                 </div>
                                 <div className="flex items-center gap-3">
-                                    {r.confidence && <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${r.confidence === 'high' ? 'bg-green-100 text-green-700' : r.confidence === 'medium' ? 'bg-blue-100 text-blue-700' : 'bg-surface-200 text-surface-600'}`}>{r.confidence} Conf</span>}
+                                    {r.confidence && (
+                                        <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${r.confidence === 'high' ? 'bg-green-100 text-green-700' : r.confidence === 'medium' ? 'bg-blue-100 text-blue-700' : 'bg-surface-200 text-surface-600'}`}>
+                                            {r.confidence} Conf
+                                        </span>
+                                    )}
                                     {getStatusBadge(r.status)}
                                 </div>
                             </div>
 
-                            {/* Enriched Data Section */}
                             {(r.title || r.description || (r.phones && r.phones.length > 0) || (r.socials && Object.values(r.socials).some(Boolean))) && (
                                 <div className="mb-4 p-4 bg-surface-50 dark:bg-surface-800/50 rounded-lg border border-surface-100 dark:border-surface-700">
                                     {r.title && <h4 className="font-bold text-surface-900 dark:text-white mb-1 flex items-center gap-2"><Info className="w-4 h-4 text-primary-500" /> {r.title}</h4>}
                                     {r.description && <p className="text-sm text-surface-600 dark:text-surface-400 mb-3">{r.description}</p>}
-                                    
+
                                     <div className="flex flex-wrap gap-4 mt-2">
                                         {r.phones && r.phones.length > 0 && (
                                             <div className="flex items-center gap-2 text-sm text-surface-700 dark:text-surface-300">
@@ -319,16 +460,20 @@ export default function EmailFinder() {
 
                             {r.all_emails_flat?.length > 0 && (
                                 <div className="space-y-4">
-                                    {['contact', 'editorial', 'advertising', 'support', 'other'].map(category => (
+                                    {['contact', 'editorial', 'advertising', 'support', 'other'].map((category) => (
                                         r.emails?.[category]?.length > 0 && (
                                             <div key={category} className="space-y-1">
                                                 <h4 className="text-xs font-semibold uppercase text-surface-400 pl-1">{category}</h4>
                                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
                                                     {r.emails[category].map((email, j) => (
                                                         <label key={j} className="flex items-center gap-3 p-2.5 rounded-lg border border-surface-200 dark:border-surface-700 hover:border-primary-300 dark:hover:border-primary-700 bg-white dark:bg-surface-800/50 cursor-pointer transition-all">
-                                                            <input type="checkbox" checked={selectedEmails.has(email)} onChange={() => toggleEmail(email)}
-                                                                className="w-4 h-4 rounded border-surface-300 text-primary-500 focus:ring-primary-500" />
-                                                            <Mail className="w-4 h-4 text-surface-400" />
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={selectedEmails.has(email)}
+                                                                onChange={() => toggleEmail(email)}
+                                                                className="w-4 h-4 rounded border-surface-300 text-primary-500 focus:ring-primary-500"
+                                                            />
+                                                            <Mail className="w-4 h-4 text-surface-400 flex-shrink-0" />
                                                             <span className="text-sm text-surface-900 dark:text-white font-medium truncate">{email}</span>
                                                         </label>
                                                     ))}

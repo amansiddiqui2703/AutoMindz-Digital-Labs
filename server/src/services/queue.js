@@ -1,11 +1,13 @@
 import Queue from 'bull';
 import env from '../config/env.js';
 import { sendEmail } from './emailSender.js';
-import { selectAccount } from './gmailScript.js';
+import { selectAccountWithAvailability } from './gmailScript.js';
 import Campaign from '../models/Campaign.js';
+import GmailAccount from '../models/GmailAccount.js';
 import Suppression from '../models/Suppression.js';
 import EmailLog from '../models/EmailLog.js';
 import User from '../models/User.js';
+import sse from './sse.js';
 import logger from '../utils/logger.js';
 import { getRedis, isRedisQuotaExceeded, handleQuotaExceeded, isQuotaError } from '../config/redis.js';
 
@@ -36,7 +38,6 @@ class InMemoryQueueManager {
 
         this.jobs.set(jobId, jobEntry);
 
-        // In test mode, don't spin up background execution timers that leak handles
         if (process.env.NODE_ENV === 'test') {
             return { id: jobId };
         }
@@ -45,7 +46,6 @@ class InMemoryQueueManager {
             jobEntry.status = 'active';
             this.activeCount++;
             try {
-                // Ensure campaign hasn't been paused or canceled while waiting
                 if (campaignIdStr) {
                     const currentCampaign = await Campaign.findById(campaignIdStr).select('status');
                     if (currentCampaign && currentCampaign.status !== 'running') {
@@ -66,12 +66,19 @@ class InMemoryQueueManager {
             }
         }, Math.max(0, delay));
 
-        // Unref timer so in-memory queue jobs don't block Node.js process shutdown or test runners
         if (jobEntry.timer && typeof jobEntry.timer.unref === 'function') {
             jobEntry.timer.unref();
         }
 
         return { id: jobId };
+    }
+
+    hasPendingForCampaign(campaignId) {
+        const idStr = campaignId?.toString();
+        for (const entry of this.jobs.values()) {
+            if (entry.campaignId === idStr) return true;
+        }
+        return false;
     }
 
     pause(campaignId) {
@@ -108,10 +115,8 @@ class InMemoryQueueManager {
 
 export const inMemoryQueue = new InMemoryQueueManager();
 
-// Prevent duplicate campaign enqueue if /launch is called twice rapidly
 const _enqueuingCampaigns = new Set();
 
-// Per-user in-memory lock to prevent race conditions when selecting accounts concurrently
 const userLocks = new Map();
 const acquireLock = async (userId) => {
     const idStr = userId.toString();
@@ -124,10 +129,41 @@ const releaseLock = (userId) => {
     userLocks.delete(userId.toString());
 };
 
-export const processEmailJob = async (data) => {
-    const { campaignId, recipient, userId, accountIds, subject, htmlBody, plainBody, cc, bcc, attachments, abVariant } = data;
+const dispatchSingleJob = async (jobData, delayMs = 0) => {
+    if (emailQueue && !isRedisQuotaExceeded()) {
+        try {
+            await emailQueue.add(jobData, { delay: delayMs, priority: 10 });
+            return;
+        } catch (err) {
+            if (isQuotaError(err.message)) {
+                handleQuotaExceeded(err.message);
+                emailQueue = null;
+            }
+        }
+    }
+    await inMemoryQueue.add(jobData, { delay: delayMs });
+};
 
-    // Execution-time idempotency guard: verify email hasn't already been sent for this campaign and recipient
+export const processEmailJob = async (data) => {
+    const {
+        campaignId,
+        recipient,
+        userId,
+        accountIds,
+        subject,
+        htmlBody,
+        plainBody,
+        cc,
+        bcc,
+        attachments,
+        abVariant,
+        trackOpens = false,
+        trackClicks = false,
+        plainTextOnly = false,
+        includeUnsubscribe = true,
+        retryCount = 0,
+    } = data;
+
     if (campaignId && recipient?.email) {
         const alreadySent = await EmailLog.findOne({
             campaignId,
@@ -140,24 +176,41 @@ export const processEmailJob = async (data) => {
         }
     }
 
-    // Check suppression list before sending
     const suppressed = await Suppression.findOne({ userId, email: recipient.email.toLowerCase() });
     if (suppressed) {
         return { skipped: true, reason: 'suppressed', email: recipient.email };
     }
 
+    const enforceCooldown = !env.DISABLE_SENDING_WINDOW && process.env.NODE_ENV !== 'test';
+
     await acquireLock(userId);
-    let account;
+    let availability;
     try {
-        account = await selectAccount(userId, accountIds);
+        availability = await selectAccountWithAvailability(userId, accountIds, { enforceCooldown });
     } finally {
         releaseLock(userId);
     }
-    
-    if (!account) {
-        logger.error(`❌ No available Gmail accounts for user ${userId} — all accounts exhausted or unhealthy`);
-        throw new Error('No available Gmail accounts (quota exhausted)');
+
+    if (!availability.account) {
+        // If accounts are only in hourly/cooldown pacing hold (daily quota still left), re-delay smoothly!
+        if (availability.reason === 'rate_cooldown' && availability.retryAfterMs > 0 && retryCount < 12) {
+            const waitMs = Math.min(availability.retryAfterMs + Math.floor(Math.random() * 15000), 65 * 60 * 1000);
+            logger.info(`⏳ Pacing cooldown for ${recipient.email}: rescheduling in ${Math.round(waitMs / 1000)}s`);
+            await dispatchSingleJob({ ...data, retryCount: retryCount + 1 }, waitMs);
+            return { deferred: true, reason: 'rate_cooldown', email: recipient.email };
+        }
+
+        // Daily limits exhausted for today — keep recipient as 'pending' so campaignScheduler continues tomorrow
+        if (availability.reason === 'daily_exhausted') {
+            logger.info(`📅 Daily inbox quota reached — leaving ${recipient.email} pending for next day auto-continuation.`);
+            return { deferred: true, reason: 'daily_exhausted', email: recipient.email };
+        }
+
+        logger.error(`❌ No available Gmail accounts for user ${userId} — all accounts inactive or critical`);
+        throw new Error('No available Gmail accounts');
     }
+
+    const account = availability.account;
 
     const contact = {
         _id: recipient.contactId,
@@ -179,21 +232,22 @@ export const processEmailJob = async (data) => {
         bcc,
         attachments,
         abVariant: abVariant || 'A',
+        trackOpens,
+        trackClicks,
+        plainTextOnly,
+        includeUnsubscribe,
     });
 
-    // Update campaign stats and schedule follow-ups
     if (result.success) {
         await Campaign.findByIdAndUpdate(campaignId, {
             $inc: { 'stats.sent': 1 },
         });
 
-        // Update recipient sentAt
         await Campaign.updateOne(
             { _id: campaignId, 'recipients.email': recipient.email },
             { $set: { 'recipients.$.sentAt': new Date(), 'recipients.$.status': 'sent' } }
         );
 
-        // Schedule first follow-up if campaign has follow-up steps
         const campaign = await Campaign.findById(campaignId);
         if (campaign?.followUps?.length > 0) {
             const firstFollowUp = campaign.followUps
@@ -209,27 +263,53 @@ export const processEmailJob = async (data) => {
                             'recipients.$.nextFollowUpAt': nextDate,
                             'recipients.$.sequenceStatus': 'active',
                             'recipients.$.currentStep': 0,
-                        }
+                        },
                     }
                 );
             }
         }
 
-        // Check if all recipients are processed — mark campaign completed
-        const updatedCampaign = await Campaign.findById(campaignId);
-        if (updatedCampaign) {
-            const pendingCount = updatedCampaign.recipients.filter(r => r.status === 'pending').length;
-            if (pendingCount === 0 && updatedCampaign.followUps.length === 0) {
-                updatedCampaign.status = 'completed';
-                await updatedCampaign.save();
-                console.log(`✅ Campaign "${updatedCampaign.name}" completed`);
+        if (campaign) {
+            const pendingCount = campaign.recipients.filter(r => r.status === 'pending').length;
+            if (pendingCount === 0 && campaign.followUps.length === 0) {
+                campaign.status = 'completed';
+                await campaign.save();
+                console.log(`✅ Campaign "${campaign.name}" completed`);
+            }
+        }
+    } else if (result.bounced) {
+        await Campaign.findByIdAndUpdate(campaignId, {
+            $inc: { 'stats.bounced': 1 },
+        });
+        await Campaign.updateOne(
+            { _id: campaignId, 'recipients.email': recipient.email },
+            { $set: { 'recipients.$.status': 'bounced' } }
+        );
+
+        // Bounce circuit breaker: protect sender reputation if bounces spike
+        const campaign = await Campaign.findById(campaignId);
+        if (campaign) {
+            const attempted = (campaign.stats?.sent || 0) + (campaign.stats?.bounced || 0);
+            const bounceThreshold = (campaign.autoPauseBounceRate || 8) / 100;
+            if (attempted >= 20 && (campaign.stats.bounced / attempted) > bounceThreshold && campaign.status === 'running') {
+                campaign.status = 'paused';
+                await campaign.save();
+                await pauseQueue(campaignId);
+                try {
+                    sse.sendEventToUser(userId.toString(), 'notification', {
+                        title: '🛡️ Campaign Auto-Paused (Bounce Guard)',
+                        message: `Campaign "${campaign.name}" paused automatically after bounce rate exceeded ${campaign.autoPauseBounceRate || 8}% to protect your domain from spam filters.`,
+                        icon: 'Shield',
+                        severity: 'warning',
+                    });
+                } catch {}
             }
         }
     } else {
         await Campaign.findByIdAndUpdate(campaignId, {
             $inc: { 'stats.failed': 1 },
         });
-        
+
         await Campaign.updateOne(
             { _id: campaignId, 'recipients.email': recipient.email },
             { $set: { 'recipients.$.status': 'failed' } }
@@ -240,7 +320,6 @@ export const processEmailJob = async (data) => {
 };
 
 export const initQueue = () => {
-    // If Redis quota is already exceeded, test mode, or in-memory mode requested, run pure in-memory
     if (isRedisQuotaExceeded() || env.USE_IN_MEMORY_QUEUE || process.env.NODE_ENV === 'test' || !env.REDIS_URL) {
         console.log('⚡ Running Email Queue in In-Memory Mode (No Redis quota used, zero limits)');
         emailQueue = null;
@@ -252,9 +331,9 @@ export const initQueue = () => {
 
         emailQueue = new Queue('emailQueue', env.REDIS_URL, {
             settings: {
-                stalledInterval: 300000, // Check stalled jobs every 5 min instead of 30s
-                guardInterval: 300000,   // Delay timer 5 min instead of 5s
-                drainDelay: 30,          // Wait 30s when queue is empty instead of 5s
+                stalledInterval: 300000,
+                guardInterval: 300000,
+                drainDelay: 30,
             },
             redis: {
                 maxRetriesPerRequest: null,
@@ -286,20 +365,16 @@ export const initQueue = () => {
         emailQueue.on('error', (err) => {
             if (isQuotaError(err.message)) {
                 handleQuotaExceeded(err.message);
-                try {
-                    emailQueue.close().catch(() => {});
-                } catch {
-                    /* ignore */
-                }
+                try { emailQueue.close().catch(() => {}); } catch {}
                 emailQueue = null;
-                console.warn('⚠️ Bull Queue disabled due to Redis quota limit — seamless switch to In-Memory Queue completed.');
+                console.warn('⚠️ Bull Queue disabled due to Redis quota limit — switched to In-Memory Queue.');
             } else {
                 logger.warn('Email queue error', { message: err.message });
             }
         });
 
-        // Process up to 3 emails concurrently for faster delivery
-        emailQueue.process(3, async (job) => {
+        // Concurrency = 1 prevents simultaneous burst sends that trigger Gmail spam filters
+        emailQueue.process(1, async (job) => {
             return processEmailJob(job.data);
         });
 
@@ -323,20 +398,29 @@ export const initQueue = () => {
     }
 };
 
-const randomDelay = (minSec = 5, maxSec = 15) => {
-    return (Math.floor(Math.random() * (maxSec - minSec + 1)) + minSec) * 1000;
-};
-
-const isWithinSendingWindow = (timezone = 'UTC') => {
-    return true; // 24/7 sending enabled
-};
-
-const msUntilNextSendingWindow = (timezone = 'UTC') => {
-    return 0;
+const randomDelayMs = (minSec = 10, maxSec = 25) => {
+    const low = Math.max(0.2, minSec);
+    const high = Math.max(low, maxSec);
+    return Math.round((Math.random() * (high - low) + low) * 1000);
 };
 
 export const isCampaignEnqueued = (campaignId) => {
     return _enqueuingCampaigns.has(campaignId?.toString());
+};
+
+export const hasQueuedJobsForCampaign = async (campaignId) => {
+    const idStr = campaignId?.toString();
+    if (!idStr) return false;
+    if (inMemoryQueue.hasPendingForCampaign(idStr)) return true;
+    if (emailQueue && !isRedisQuotaExceeded()) {
+        try {
+            const jobs = await emailQueue.getJobs(['waiting', 'delayed', 'active']);
+            return jobs.some(j => j.data?.campaignId?.toString() === idStr);
+        } catch {
+            return false;
+        }
+    }
+    return false;
 };
 
 export const enqueueCampaign = async (campaign) => {
@@ -344,12 +428,12 @@ export const enqueueCampaign = async (campaign) => {
 
     if (_enqueuingCampaigns.has(campaignIdStr)) {
         logger.warn(`Campaign ${campaignIdStr} is already being enqueued — ignoring duplicate call`);
-        return;
+        return { enqueued: 0, remaining: 0 };
     }
     _enqueuingCampaigns.add(campaignIdStr);
 
     try {
-        await _enqueueCampaignInternal(campaign);
+        return await _enqueueCampaignInternal(campaign);
     } finally {
         _enqueuingCampaigns.delete(campaignIdStr);
     }
@@ -358,27 +442,44 @@ export const enqueueCampaign = async (campaign) => {
 const _enqueueCampaignInternal = async (campaign) => {
     const hasABTest = !!campaign.subjectB;
 
-    let userTimezone = 'UTC';
     let userPlan = 'free';
     let userSignature = '';
     try {
-        const user = await User.findById(campaign.userId).select('plan settings.timezone settings.signature');
-        if (user?.settings?.timezone) userTimezone = user.settings.timezone;
+        const user = await User.findById(campaign.userId).select('plan settings.signature');
         if (user?.plan) userPlan = user.plan;
         if (user?.settings?.signature) userSignature = user.settings.signature;
     } catch { /* use defaults */ }
 
-    let baseDelay = 0;
-    if (!env.DISABLE_SENDING_WINDOW && !isWithinSendingWindow(userTimezone)) {
-        baseDelay = msUntilNextSendingWindow(userTimezone);
-        logger.info(`⏰ Outside sending window — delaying campaign start by ${Math.round(baseDelay / 60000)} minutes`);
+    // Calculate live combined capacity across all active healthy accounts for today
+    const activeAccounts = await GmailAccount.find({
+        _id: { $in: campaign.accountIds || [] },
+        userId: campaign.userId,
+        isActive: true,
+        health: { $ne: 'critical' },
+    });
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    let combinedRemainingQuota = 0;
+    for (const acc of activeAccounts) {
+        const lastReset = acc.lastResetDate ? new Date(acc.lastResetDate) : new Date(0);
+        lastReset.setHours(0, 0, 0, 0);
+        const usedToday = lastReset < today ? 0 : (acc.dailySentCount || 0);
+        combinedRemainingQuota += Math.max(0, (acc.dailyLimit || 50) - usedToday);
     }
 
     let maxToday = campaign.dailyLimit || 200;
-    if (userPlan === 'pro' && maxToday === 200) maxToday = 5000;
+    if (activeAccounts.length > 0) {
+        maxToday = Math.min(maxToday, combinedRemainingQuota);
+    }
+    if (userPlan === 'pro' && campaign.dailyLimit === 200 && combinedRemainingQuota > 200) {
+        maxToday = combinedRemainingQuota;
+    }
     if (campaign.warmupMode && campaign.warmupDailyIncrease > 0) {
         const daysSinceCreation = Math.max(1, Math.ceil((Date.now() - new Date(campaign.createdAt).getTime()) / (1000 * 60 * 60 * 24)));
-        maxToday = Math.min(maxToday, campaign.warmupDailyIncrease * daysSinceCreation);
+        const warmupCap = campaign.warmupDailyIncrease * daysSinceCreation * Math.max(1, activeAccounts.length);
+        maxToday = Math.min(maxToday, warmupCap);
     }
 
     const alreadyContacted = new Set();
@@ -388,8 +489,11 @@ const _enqueueCampaignInternal = async (campaign) => {
     ).lean();
     existingLogs.forEach(l => alreadyContacted.add(l.to.toLowerCase()));
 
+    const activeAccountCount = Math.max(1, activeAccounts.length);
+    const configuredPerMailboxDelay = Math.max(15, campaign.delay || 45);
+
     let enqueued = 0;
-    let cumulativeDelay = baseDelay;
+    let cumulativeDelay = 0;
 
     for (let i = 0; i < campaign.recipients.length; i++) {
         const recipient = campaign.recipients[i];
@@ -422,45 +526,29 @@ const _enqueueCampaignInternal = async (campaign) => {
             bcc: campaign.bcc,
             attachments: campaign.attachments,
             abVariant: useVariantB ? 'B' : 'A',
+            trackOpens: Boolean(campaign.trackOpens),
+            trackClicks: Boolean(campaign.trackClicks),
+            plainTextOnly: Boolean(campaign.plainTextOnly),
+            includeUnsubscribe: campaign.includeUnsubscribe !== false,
         };
 
-        const thisDelay = enqueued === 0 ? baseDelay : cumulativeDelay;
+        const thisDelay = enqueued === 0 ? 0 : cumulativeDelay;
+        await dispatchSingleJob(jobData, thisDelay);
 
-        // Queue dispatch: Bull if available and healthy, otherwise In-Memory Queue
-        if (emailQueue && !isRedisQuotaExceeded()) {
-            try {
-                await emailQueue.add(jobData, {
-                    delay: thisDelay,
-                    priority: 10,
-                });
-            } catch (err) {
-                if (isQuotaError(err.message)) {
-                    handleQuotaExceeded(err.message);
-                    emailQueue = null;
-                }
-                // Seamless fallback to in-memory on error
-                await inMemoryQueue.add(jobData, { delay: thisDelay });
+        // Spread pacing across rotated inboxes + randomized jitter + periodic human pause
+        let stepDelayMs;
+        if (env.DISABLE_SENDING_WINDOW || process.env.NODE_ENV === 'test') {
+            stepDelayMs = randomDelayMs(0.4, 1.0);
+        } else {
+            const globalGapSec = Math.max(8, Math.round(configuredPerMailboxDelay / activeAccountCount));
+            stepDelayMs = randomDelayMs(globalGapSec * 0.75, globalGapSec * 1.4);
+            // Add a human micro-break every 25 sends
+            if (enqueued > 0 && enqueued % 25 === 0) {
+                stepDelayMs += randomDelayMs(45, 90);
             }
-        } else {
-            // High-reliability In-Memory Queue
-            await inMemoryQueue.add(jobData, { delay: thisDelay });
         }
 
-        const isPro = userPlan === 'pro' || userPlan === 'growth';
-        let minD, maxD;
-
-        if (env.DISABLE_SENDING_WINDOW) {
-            minD = 0.5;
-            maxD = 1;
-        } else if (isPro) {
-            minD = 2;
-            maxD = 5;
-        } else {
-            minD = 2;
-            maxD = 6;
-        }
-
-        cumulativeDelay += randomDelay(minD, maxD);
+        cumulativeDelay += stepDelayMs;
         enqueued++;
     }
 
@@ -468,14 +556,16 @@ const _enqueueCampaignInternal = async (campaign) => {
     campaign.stats.total = campaign.recipients.length;
     await campaign.save();
 
-    console.log(`🚀 Campaign "${campaign.name}" launched with ${enqueued} emails queued (${emailQueue ? 'Bull/Redis' : 'In-Memory'})`);
+    const pendingTotal = campaign.recipients.filter(r => r.status === 'pending').length;
+    const remainingForNextDay = Math.max(0, pendingTotal - enqueued);
+
+    console.log(`🚀 Campaign "${campaign.name}" launched: ${enqueued} queued today across ${activeAccountCount} inbox(es), ${remainingForNextDay} queued for subsequent day(s)`);
+    return { enqueued, remainingForNextDay, activeAccountCount };
 };
 
 export const pauseQueue = async (campaignId) => {
-    // 1. Pause In-Memory Queue
     inMemoryQueue.pause(campaignId);
 
-    // 2. Pause Bull Queue if active
     if (emailQueue && !isRedisQuotaExceeded()) {
         try {
             const jobs = await emailQueue.getJobs(['waiting', 'delayed']);

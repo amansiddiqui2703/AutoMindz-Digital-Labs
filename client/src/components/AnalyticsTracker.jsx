@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   GA_MEASUREMENT_ID,
+  initAhrefs,
   initGA,
   sanitizeAnalyticsPath,
   trackEvent,
@@ -11,10 +12,11 @@ import {
 export { GA_MEASUREMENT_ID, trackEvent, trackPageView };
 
 /**
- * Tracks SPA initial load and React Router route changes to Google Analytics 4.
+ * Tracks SPA initial load and React Router route changes to Google Analytics 4
+ * and ensures Ahrefs Web Analytics is initialized alongside GA4.
  *
  * Guarantees:
- * - Initializes GA4 only once via initGA().
+ * - Initializes GA4 only once via initGA() and verifies Ahrefs script via initAhrefs().
  * - Tracks initial page load and every client-side route navigation without duplicates.
  * - Redacts auth/reset/verification tokens before sending page_path/page_location.
  * - Survives React 19 StrictMode double-mount cleanly without dropping or duplicating initial page_view.
@@ -25,6 +27,7 @@ export default function AnalyticsTracker() {
 
   useEffect(() => {
     initGA();
+    initAhrefs();
   }, []);
 
   useEffect(() => {

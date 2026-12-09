@@ -32,7 +32,26 @@ const gmailAccountSchema = new mongoose.Schema({
     },
     dailyLimit: {
         type: Number,
-        default: 200,
+        default: 50,
+    },
+    hourlySentCount: {
+        type: Number,
+        default: 0,
+    },
+    maxPerHour: {
+        type: Number,
+        default: 15,
+    },
+    hourlyResetAt: {
+        type: Date,
+        default: Date.now,
+    },
+    minIntervalSeconds: {
+        type: Number,
+        default: 45,
+    },
+    lastSentAt: {
+        type: Date,
     },
     lastResetDate: {
         type: Date,

@@ -5,7 +5,9 @@ import EmailLog from '../models/EmailLog.js';
 import TrackingEvent from '../models/TrackingEvent.js';
 import Contact from '../models/Contact.js';
 import { enqueueCampaign, pauseQueue, resumeQueue, getQueueStats } from '../services/queue.js';
-import { isValidEmail } from '../utils/validators.js'; // BUG FIX [BUG-6]: import validator
+import { isValidEmail } from '../utils/validators.js';
+import { analyzeEmailDeliverability, checkDomainDnsHealth } from '../services/deliverability.js';
+import GmailAccount from '../models/GmailAccount.js';
 
 const router = Router();
 
@@ -51,8 +53,10 @@ router.get('/:id', auth, async (req, res) => {
 // Allowed fields for campaign create/update
 const CAMPAIGN_FIELDS = [
     'name', 'description', 'color', 'icon', 'pipelineStages', 'targetLists', 'isArchived',
-    'subject', 'subjectB', 'htmlBody', 'plainBody', 'accountIds', 'recipients', 'followUps', 
-    'warmupMode', 'warmupDailyIncrease', 'delay'
+    'subject', 'subjectB', 'htmlBody', 'plainBody', 'accountIds', 'recipients', 'followUps',
+    'warmupMode', 'warmupDailyIncrease', 'delay', 'dailyLimit',
+    'trackOpens', 'trackClicks', 'plainTextOnly', 'includeUnsubscribe', 'autoPauseBounceRate',
+    'cc', 'bcc',
 ];
 
 const pickFields = (body, fields) => {
@@ -192,8 +196,14 @@ router.post('/:id/send', auth, async (req, res) => {
             });
         }
 
-        await enqueueCampaign(campaign);
-        res.json({ message: 'Campaign started', status: campaign.status });
+        const enqueueResult = await enqueueCampaign(campaign);
+        res.json({
+            message: enqueueResult?.remainingForNextDay > 0
+                ? `Campaign started: ${enqueueResult.enqueued} emails queued safely for today, ${enqueueResult.remainingForNextDay} will automatically continue on subsequent days.`
+                : `Campaign started: ${enqueueResult?.enqueued || campaign.recipients.length} emails queued safely across ${enqueueResult?.activeAccountCount || activeAccounts.length} inbox(es).`,
+            status: campaign.status,
+            ...enqueueResult,
+        });
     } catch (error) {
         res.status(500).json({ error: error.message || 'Failed to start campaign' });
     }
@@ -411,6 +421,65 @@ router.post('/:id/schedule', auth, async (req, res) => {
         res.json({ message: `Campaign scheduled for ${scheduleDate.toISOString()}`, campaign });
     } catch (error) {
         res.status(500).json({ error: 'Failed to schedule campaign' });
+    }
+});
+
+// Pre-flight deliverability & spam score check for campaign
+router.post('/:id/deliverability-check', auth, async (req, res) => {
+    try {
+        const campaign = await Campaign.findOne({ _id: req.params.id, userId: req.user.id });
+        if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
+
+        const {
+            subject = campaign.subject,
+            htmlBody = campaign.htmlBody,
+            plainBody = campaign.plainBody,
+            trackOpens = campaign.trackOpens,
+            trackClicks = campaign.trackClicks,
+            plainTextOnly = campaign.plainTextOnly,
+            accountIds = campaign.accountIds,
+        } = req.body || {};
+
+        const activeAccounts = await GmailAccount.find({
+            _id: { $in: accountIds || [] },
+            userId: req.user.id,
+            isActive: true,
+            health: { $ne: 'critical' },
+        }).select('email dailyLimit dailySentCount maxPerHour');
+
+        const analysis = analyzeEmailDeliverability({
+            subject,
+            htmlBody,
+            plainBody,
+            recipientCount: campaign.recipients?.length || 1,
+            accountCount: activeAccounts.length,
+            trackOpens,
+            trackClicks,
+            plainTextOnly,
+        });
+
+        // Check DNS health across unique sender domains
+        const uniqueSenderDomains = [...new Set(activeAccounts.map(a => a.email.split('@')[1]).filter(Boolean))];
+        const dnsReports = await Promise.all(
+            uniqueSenderDomains.slice(0, 5).map(d => checkDomainDnsHealth(d).catch(() => null))
+        );
+
+        const totalDailyCapacity = activeAccounts.reduce((sum, a) => sum + (a.dailyLimit || 50), 0);
+
+        res.json({
+            analysis,
+            dnsReports: dnsReports.filter(Boolean),
+            capacity: {
+                activeAccounts: activeAccounts.length,
+                totalDailyCapacity,
+                recipientsCount: campaign.recipients?.length || 0,
+                estimatedDaysToComplete: totalDailyCapacity > 0
+                    ? Math.ceil((campaign.recipients?.length || 0) / totalDailyCapacity)
+                    : null,
+            },
+        });
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to analyze deliverability' });
     }
 });
 

@@ -135,37 +135,95 @@ export const replyViaScript = async (scriptUrl, { to, originalSubject, htmlBody,
 };
 
 /**
- * Select an available Gmail account with remaining quota (round-robin)
+ * Reset daily & hourly counters when windows expire, returning updated account state.
  */
-export const selectAccount = async (userId, accountIds) => {
+const refreshAccountCounters = async (account, today) => {
+    let dirty = false;
+    const lastResetRaw = account.lastResetDate;
+    const lastReset = lastResetRaw ? new Date(lastResetRaw) : new Date(0);
+    lastReset.setHours(0, 0, 0, 0);
+
+    if (lastReset < today) {
+        account.dailySentCount = 0;
+        account.lastResetDate = new Date();
+        dirty = true;
+    }
+
+    const hourAgo = Date.now() - 60 * 60 * 1000;
+    const hourlyResetAt = account.hourlyResetAt ? new Date(account.hourlyResetAt).getTime() : 0;
+    if (hourlyResetAt < hourAgo) {
+        account.hourlySentCount = 0;
+        account.hourlyResetAt = new Date();
+        dirty = true;
+    }
+
+    if (dirty) {
+        await account.save();
+    }
+};
+
+/**
+ * Select an available Gmail account with remaining daily & hourly quota and cooldown elapsed.
+ * Returns { account, retryAfterMs, reason }.
+ */
+export const selectAccountWithAvailability = async (userId, accountIds, { enforceCooldown = true } = {}) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    // Sort by dailySentCount ascending for round-robin distribution
     const accounts = await GmailAccount.find({
         _id: { $in: accountIds },
         userId,
         isActive: true,
-    }).sort({ dailySentCount: 1 });
+        health: { $ne: 'critical' },
+    }).sort({ dailySentCount: 1, lastSentAt: 1 });
 
-    for (const account of accounts) {
-        // BUG FIX #19: Handle null/undefined lastResetDate safely
-        // new Date(null) = epoch (Jan 1 1970), which is always < today — that's fine
-        // but undefined/missing field must also be handled
-        const lastResetRaw = account.lastResetDate;
-        const lastReset = lastResetRaw ? new Date(lastResetRaw) : new Date(0);
-        lastReset.setHours(0, 0, 0, 0);
-
-        if (lastReset < today) {
-            account.dailySentCount = 0;
-            account.lastResetDate = new Date();
-            await account.save();
-        }
-
-        if (account.dailySentCount < account.dailyLimit && account.health !== 'critical') {
-            return account;
-        }
+    if (!accounts.length) {
+        return { account: null, retryAfterMs: 0, reason: 'no_active_accounts' };
     }
 
-    return null; // All accounts exhausted
+    let minWaitMs = Infinity;
+    let anyDailyRemaining = false;
+
+    for (const account of accounts) {
+        await refreshAccountCounters(account, today);
+
+        const dailyCap = account.dailyLimit || 50;
+        if (account.dailySentCount >= dailyCap) {
+            continue;
+        }
+        anyDailyRemaining = true;
+
+        const hourlyCap = account.maxPerHour || 15;
+        if ((account.hourlySentCount || 0) >= hourlyCap) {
+            const hourlyElapsed = account.hourlyResetAt ? Date.now() - new Date(account.hourlyResetAt).getTime() : 0;
+            const waitForHour = Math.max(60000, 60 * 60 * 1000 - hourlyElapsed);
+            minWaitMs = Math.min(minWaitMs, waitForHour);
+            continue;
+        }
+
+        if (enforceCooldown && account.lastSentAt) {
+            const cooldownMs = Math.max(10, account.minIntervalSeconds || 45) * 1000;
+            const elapsed = Date.now() - new Date(account.lastSentAt).getTime();
+            if (elapsed < cooldownMs) {
+                minWaitMs = Math.min(minWaitMs, cooldownMs - elapsed + 1000);
+                continue;
+            }
+        }
+
+        return { account, retryAfterMs: 0, reason: 'ok' };
+    }
+
+    if (anyDailyRemaining && Number.isFinite(minWaitMs)) {
+        return { account: null, retryAfterMs: minWaitMs, reason: 'rate_cooldown' };
+    }
+
+    return { account: null, retryAfterMs: 0, reason: 'daily_exhausted' };
+};
+
+/**
+ * Select an available Gmail account with remaining quota (round-robin + cooldown aware)
+ */
+export const selectAccount = async (userId, accountIds) => {
+    const { account } = await selectAccountWithAvailability(userId, accountIds, { enforceCooldown: false });
+    return account;
 };

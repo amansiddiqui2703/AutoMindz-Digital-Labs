@@ -199,8 +199,8 @@ export const PRERENDER_PAGES = {
     `)
   },
   '/free-tools/email-finder': {
-    title: 'Free B2B Email Finder — Extract Business Emails from Websites | AutoMindz',
-    description: 'Free B2B Email Finder by AutoMindz. Extract verified business emails, direct contact details, phone numbers, and social profiles directly from any website in seconds.',
+    title: 'Free B2B Email Finder (Up to 100 Websites) — Extract Business Emails | AutoMindz',
+    description: 'Free B2B Email Finder by AutoMindz. Paste up to 100 websites and crawl each site one-by-one to extract MX-verified business emails, phone numbers, and social profiles.',
     canonical: `${SITE_ORIGIN}/free-tools/email-finder`,
     type: 'website',
     image: DEFAULT_IMAGE,
@@ -211,15 +211,15 @@ export const PRERENDER_PAGES = {
       applicationCategory: 'BusinessApplication',
       operatingSystem: 'Web',
       url: `${SITE_ORIGIN}/free-tools/email-finder`,
-      description: 'Free B2B Email Finder to extract verified business emails, phone numbers, and social profiles directly from any company website URL.',
+      description: 'Free bulk B2B Email Finder to paste up to 100 websites, visit each site one-by-one, and extract MX-verified business emails, phone numbers, and social profiles.',
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', category: 'FreeTool' },
       publisher: { '@type': 'Organization', name: 'AutoMindz Digital Labs', url: SITE_ORIGIN }
     },
     prerenderHtml: buildPrerenderShell(`
       <main>
         <section>
-          <h1>Free B2B Email Finder — Extract Verified Emails from Any Website</h1>
-          <p>Enter any company domain or website URL to extract verified business emails, phone numbers, and social profiles in seconds without paying for expensive credits or stale databases.</p>
+          <h1>Free B2B Email Finder — Extract Verified Emails from Up to 100 Websites</h1>
+          <p>Paste up to 100 company domains or website URLs to visit each site one-by-one and extract MX-verified business emails, phone numbers, and social profiles in seconds without paying for expensive credits or stale databases.</p>
         </section>
         <section>
           <h2>How Autonomous Website Crawling Works</h2>

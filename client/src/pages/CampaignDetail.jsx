@@ -145,8 +145,14 @@ export default function CampaignDetail() {
     const [abStats, setAbStats] = useState(null);
     const [cc, setCc] = useState('');
     const [bcc, setBcc] = useState('');
-    const [delay, setDelay] = useState(5);
+    const [delay, setDelay] = useState(45);
     const [dailyLimit, setDailyLimit] = useState(200);
+    const [trackOpens, setTrackOpens] = useState(false);
+    const [trackClicks, setTrackClicks] = useState(false);
+    const [plainTextOnly, setPlainTextOnly] = useState(false);
+    const [autoPauseBounceRate, setAutoPauseBounceRate] = useState(8);
+    const [deliverabilityReport, setDeliverabilityReport] = useState(null);
+    const [checkingDeliverability, setCheckingDeliverability] = useState(false);
     const [selectedAccounts, setSelectedAccounts] = useState([]);
     const [recipients, setRecipients] = useState([]);
     const [followUps, setFollowUps] = useState([]);
@@ -221,8 +227,12 @@ export default function CampaignDetail() {
             setBcc(c.bcc || '');
             setWarmupMode(c.warmupMode || false);
             setWarmupDailyIncrease(c.warmupDailyIncrease || 10);
-            setDelay(c.delay || 5);
+            setDelay(c.delay || 45);
             setDailyLimit(c.dailyLimit || 200);
+            setTrackOpens(Boolean(c.trackOpens));
+            setTrackClicks(Boolean(c.trackClicks));
+            setPlainTextOnly(Boolean(c.plainTextOnly));
+            setAutoPauseBounceRate(c.autoPauseBounceRate ?? 8);
             setSelectedAccounts(c.accountIds || []);
             setRecipients(c.recipients || []);
             setFollowUps(
@@ -342,6 +352,7 @@ export default function CampaignDetail() {
             const htmlBody = editor?.getHTML() || '';
             const payload = {
                 name, subject, subjectB: abTestEnabled ? subjectB : '', htmlBody, cc, bcc, delay, dailyLimit,
+                trackOpens, trackClicks, plainTextOnly, autoPauseBounceRate,
                 warmupMode, warmupDailyIncrease,
                 accountIds: selectedAccounts,
                 recipients,
@@ -366,12 +377,42 @@ export default function CampaignDetail() {
 
     const handleSend = async () => {
         try {
-            await api.post(`/campaigns/${id}/send`);
-            toast.success('Campaign started!');
+            const res = await api.post(`/campaigns/${id}/send`);
+            toast.success(res.data?.message || 'Campaign started!', { duration: 6000 });
             fetchCampaign();
         } catch (e) {
             toast.error(e.response?.data?.error || 'Failed to start');
         }
+    };
+
+    const runDeliverabilityCheck = async () => {
+        setCheckingDeliverability(true);
+        try {
+            const htmlBody = editor?.getHTML() || '';
+            const res = await api.post(`/campaigns/${id}/deliverability-check`, {
+                subject,
+                htmlBody,
+                trackOpens,
+                trackClicks,
+                plainTextOnly,
+                accountIds: selectedAccounts,
+            });
+            setDeliverabilityReport(res.data);
+            toast.success(`Deliverability Score: ${res.data.analysis.score}/100 (Grade ${res.data.analysis.grade})`);
+        } catch (e) {
+            toast.error(e.response?.data?.error || 'Deliverability check failed');
+        } finally {
+            setCheckingDeliverability(false);
+        }
+    };
+
+    const applyPrimaryInboxPreset = () => {
+        setTrackOpens(false);
+        setTrackClicks(false);
+        setPlainTextOnly(true);
+        setDelay(45);
+        setAutoPauseBounceRate(8);
+        toast.success('Applied 1,000+ Primary Inbox Anti-Spam Preset! Remember to click Save.');
     };
 
     const handleSchedule = async () => {
@@ -730,9 +771,9 @@ export default function CampaignDetail() {
                             </div>
                         </div>
 
-                        {/* Load Template & Sequence */}
+                        {/* Load Template, Sequence & Anti-Spam Check */}
                         <div className="border-b border-surface-200 dark:border-surface-700 relative">
-                            <div className="flex items-center px-5 py-2 gap-2">
+                            <div className="flex flex-wrap items-center px-5 py-2 gap-2">
                                 <button onClick={() => { setShowTemplates(!showTemplates); setShowSequences(false); }} disabled={!isEditable} className="flex items-center gap-2 text-xs font-medium text-surface-500 hover:text-surface-700 dark:hover:text-surface-300 px-3 py-1.5 rounded-lg hover:bg-surface-100 dark:hover:bg-surface-800 transition-all">
                                     <FileText className="w-3.5 h-3.5" /> Load Template
                                 </button>
@@ -743,6 +784,16 @@ export default function CampaignDetail() {
                                     if(nextState) fetchSequences();
                                 }} disabled={!isEditable} className="flex items-center gap-2 text-xs font-medium text-surface-500 hover:text-surface-700 dark:hover:text-surface-300 px-3 py-1.5 rounded-lg hover:bg-surface-100 dark:hover:bg-surface-800 transition-all">
                                     <BookTemplate className="w-3.5 h-3.5" /> Load Sequence
+                                </button>
+                                <div className="flex-1" />
+                                {isEditable && (
+                                    <button type="button" onClick={applyPrimaryInboxPreset} className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:text-emerald-300 px-3 py-1.5 rounded-lg transition-all">
+                                        <Sparkles className="w-3.5 h-3.5" /> 1,000+ Safe Inbox Preset
+                                    </button>
+                                )}
+                                <button type="button" onClick={runDeliverabilityCheck} disabled={checkingDeliverability} className="flex items-center gap-1.5 text-xs font-semibold text-primary-600 bg-primary-50 hover:bg-primary-100 dark:bg-primary-900/20 dark:text-primary-300 px-3 py-1.5 rounded-lg transition-all">
+                                    {checkingDeliverability ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
+                                    Spam Risk Audit
                                 </button>
                             </div>
                             
@@ -799,6 +850,42 @@ export default function CampaignDetail() {
                             <EditorContent editor={editor} className="min-h-[300px]" />
                         </div>
                     </div>
+
+                    {/* Deliverability & Anti-Spam Audit Panel */}
+                    {deliverabilityReport && (
+                        <div className="glass-card p-5 border-l-4 border-l-emerald-500 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h3 className="text-base font-bold text-surface-900 dark:text-white">
+                                    Primary Inbox Deliverability Audit
+                                </h3>
+                                <span className={`text-xs font-bold px-3 py-1 rounded-full ${deliverabilityReport.analysis.score >= 80 ? 'bg-green-100 text-green-700' : deliverabilityReport.analysis.score >= 60 ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-700'}`}>
+                                    Score: {deliverabilityReport.analysis.score}/100 (Grade {deliverabilityReport.analysis.grade} • {deliverabilityReport.analysis.riskLevel.toUpperCase()} RISK)
+                                </span>
+                            </div>
+                            {deliverabilityReport.capacity && (
+                                <p className="text-xs text-surface-600 dark:text-surface-400">
+                                    Selected fleet capacity: <strong>{deliverabilityReport.capacity.totalDailyCapacity} emails/day</strong> across <strong>{deliverabilityReport.capacity.activeAccounts}</strong> inbox(es) for <strong>{deliverabilityReport.capacity.recipientsCount}</strong> recipients
+                                    {deliverabilityReport.capacity.estimatedDaysToComplete ? ` (estimated ~${deliverabilityReport.capacity.estimatedDaysToComplete} day(s) auto-drip).` : '.'}
+                                </p>
+                            )}
+                            {deliverabilityReport.analysis.warnings?.length > 0 && (
+                                <div className="space-y-1">
+                                    <div className="text-xs font-semibold text-amber-700 dark:text-amber-400">Warnings:</div>
+                                    <ul className="text-xs text-surface-600 dark:text-surface-300 list-disc pl-4 space-y-1">
+                                        {deliverabilityReport.analysis.warnings.map((w, i) => <li key={i}>{w}</li>)}
+                                    </ul>
+                                </div>
+                            )}
+                            {deliverabilityReport.analysis.recommendations?.length > 0 && (
+                                <div className="space-y-1">
+                                    <div className="text-xs font-semibold text-primary-600 dark:text-primary-400">Anti-Spam Recommendations:</div>
+                                    <ul className="text-xs text-surface-600 dark:text-surface-300 list-disc pl-4 space-y-1">
+                                        {deliverabilityReport.analysis.recommendations.map((rec, i) => <li key={i}>{rec}</li>)}
+                                    </ul>
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {/* A/B Test Results (shown after campaign runs) */}
                     {abStats && (
@@ -1233,26 +1320,68 @@ export default function CampaignDetail() {
                         )}
                     </div>
 
-                    {/* Send Settings */}
-                    <div className="glass-card p-5">
-                        <h3 className="text-lg font-semibold text-surface-900 dark:text-white mb-4">Send Settings</h3>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Send Settings & Anti-Spam Shield */}
+                    <div className="glass-card p-5 space-y-5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="text-lg font-semibold text-surface-900 dark:text-white">Anti-Spam Shield &amp; Pacing</h3>
+                            {isEditable && (
+                                <button type="button" onClick={applyPrimaryInboxPreset} className="btn-secondary !py-1.5 !px-3 !text-xs">
+                                    Apply 1,000+ Primary Inbox Preset
+                                </button>
+                            )}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                             <div>
                                 <label className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1">
-                                    Delay Between Emails (seconds)
+                                    Delay Per Mailbox (seconds)
                                 </label>
                                 <input type="number" value={delay} onChange={e => setDelay(Number(e.target.value))}
-                                    min="1" max="60" className="input" disabled={!isEditable} />
-                                <p className="text-xs text-surface-400 mt-1">Seconds between each email send</p>
+                                    min="15" max="300" className="input" disabled={!isEditable} />
+                                <p className="text-xs text-surface-400 mt-1">Auto-scaled across selected inboxes (Rec: 45s+)</p>
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1">
-                                    Daily Limit Per Account
+                                    Campaign Daily Cap (Total)
                                 </label>
                                 <input type="number" value={dailyLimit} onChange={e => setDailyLimit(Number(e.target.value))}
-                                    min="1" max="500" className="input" disabled={!isEditable} />
-                                <p className="text-xs text-surface-400 mt-1">Max emails per account per day</p>
+                                    min="1" max="5000" className="input" disabled={!isEditable} />
+                                <p className="text-xs text-surface-400 mt-1">Remaining recipients auto-continue next day</p>
                             </div>
+                            <div>
+                                <label className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1">
+                                    Auto-Pause Bounce Threshold (%)
+                                </label>
+                                <input type="number" value={autoPauseBounceRate} onChange={e => setAutoPauseBounceRate(Number(e.target.value))}
+                                    min="2" max="25" className="input" disabled={!isEditable} />
+                                <p className="text-xs text-surface-400 mt-1">Pauses campaign if bounces spike (Rec: 8%)</p>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-surface-200 dark:border-surface-700">
+                            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-surface-50 dark:bg-surface-800/50 cursor-pointer">
+                                <input type="checkbox" checked={plainTextOnly} onChange={e => setPlainTextOnly(e.target.checked)} disabled={!isEditable}
+                                    className="w-4 h-4 mt-0.5 rounded border-surface-300 text-primary-500" />
+                                <div>
+                                    <div className="text-xs font-semibold text-surface-900 dark:text-white">Plain-Text Primary Inbox Mode</div>
+                                    <div className="text-[11px] text-surface-500">Strips heavy HTML, pixels &amp; wrapped links (Best for 1,000+ cold sends)</div>
+                                </div>
+                            </label>
+                            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-surface-50 dark:bg-surface-800/50 cursor-pointer">
+                                <input type="checkbox" checked={trackOpens} onChange={e => setTrackOpens(e.target.checked)} disabled={!isEditable || plainTextOnly}
+                                    className="w-4 h-4 mt-0.5 rounded border-surface-300 text-primary-500" />
+                                <div>
+                                    <div className="text-xs font-semibold text-surface-900 dark:text-white">Open Tracking Pixel</div>
+                                    <div className="text-[11px] text-surface-500">Keep OFF on cold outreach for higher Primary Inbox delivery</div>
+                                </div>
+                            </label>
+                            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-surface-50 dark:bg-surface-800/50 cursor-pointer">
+                                <input type="checkbox" checked={trackClicks} onChange={e => setTrackClicks(e.target.checked)} disabled={!isEditable || plainTextOnly}
+                                    className="w-4 h-4 mt-0.5 rounded border-surface-300 text-primary-500" />
+                                <div>
+                                    <div className="text-xs font-semibold text-surface-900 dark:text-white">Link Click Tracking</div>
+                                    <div className="text-[11px] text-surface-500">Rewrites links via tracking domain (turn OFF for strict spam filters)</div>
+                                </div>
+                            </label>
                         </div>
                     </div>
 

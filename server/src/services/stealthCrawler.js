@@ -1,163 +1,285 @@
 import puppeteer from 'puppeteer-extra';
 import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 import { existsSync } from 'fs';
-import { crawlDomain, decodeCfEmail } from './crawler.js';
+import {
+    crawlDomain,
+    extractPageSignals,
+    categorizeEmails,
+    checkEmailDomainMx,
+} from './crawler.js';
 
 puppeteer.use(StealthPlugin());
 
-// Detect system Chrome (Render/Linux uses Puppeteer buildpack or apt-installed Chrome)
+// Detect system Chrome / Chromium / Edge across Linux and Windows hosts
 const CHROME_PATHS = [
     '/usr/bin/google-chrome-stable',
     '/usr/bin/google-chrome',
     '/usr/bin/chromium-browser',
     '/usr/bin/chromium',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
 ];
 const getSystemChromePath = () => CHROME_PATHS.find(p => existsSync(p)) || undefined;
 
-const EMAIL_REGEX = /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/g;
-const BAD_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.ico', '.css', '.js', '.pdf']);
-const BAD_DOMAINS = new Set(['example.com', 'email.com', 'domain.com', 'yourdomain.com', 'sentry.io', 'wixpress.com']);
+// Shared singleton browser with idle timeout and concurrency cap to avoid OOM
+let sharedBrowser = null;
+let browserLaunchPromise = null;
+let idleCloseTimer = null;
+let activeTabs = 0;
+const MAX_CONCURRENT_TABS = 2;
+const tabWaiters = [];
 
-const isValidEmail = (email) => {
-    if (!email || email.length < 5 || email.length > 254) return false;
-    if (email.startsWith('noreply@') || email.startsWith('donotreply@')) return false;
-    for (const ext of BAD_EXTENSIONS) {
-        if (email.endsWith(ext)) return false;
+const acquireTabSlot = async () => {
+    if (activeTabs < MAX_CONCURRENT_TABS) {
+        activeTabs++;
+        return;
     }
-    const parts = email.split('@');
-    if (parts.length !== 2) return false;
-    const [local, domain] = parts;
-    if (!local || !domain || domain.length < 3 || !domain.includes('.')) return false;
-    if (/^\d+\.\d+/.test(local)) return false;
-    if (BAD_DOMAINS.has(domain)) return false;
-    return true;
+    await new Promise(resolve => tabWaiters.push(resolve));
+    activeTabs++;
 };
 
-export const crawlDomainStealth = async (domainObj) => {
-    const rawDomain = typeof domainObj === 'string' ? domainObj : (domainObj.domain || domainObj.url || '');
-    let cleanInput = rawDomain.trim().replace(/^['"\(\[]+|['"\)\]]+$/g, '');
-    if (!cleanInput.startsWith('http://') && !cleanInput.startsWith('https://')) {
+const releaseTabSlot = () => {
+    activeTabs = Math.max(0, activeTabs - 1);
+    const next = tabWaiters.shift();
+    if (next) next();
+    scheduleIdleClose();
+};
+
+const scheduleIdleClose = () => {
+    if (idleCloseTimer) clearTimeout(idleCloseTimer);
+    if (activeTabs > 0) return;
+    idleCloseTimer = setTimeout(async () => {
+        if (activeTabs === 0 && sharedBrowser) {
+            const b = sharedBrowser;
+            sharedBrowser = null;
+            try { await b.close(); } catch {}
+        }
+    }, 60000);
+    if (idleCloseTimer.unref) idleCloseTimer.unref();
+};
+
+const getSharedBrowser = async () => {
+    if (idleCloseTimer) {
+        clearTimeout(idleCloseTimer);
+        idleCloseTimer = null;
+    }
+    if (sharedBrowser && sharedBrowser.isConnected()) {
+        return sharedBrowser;
+    }
+    if (browserLaunchPromise) {
+        return browserLaunchPromise;
+    }
+
+    browserLaunchPromise = puppeteer.launch({
+        headless: 'new',
+        executablePath: getSystemChromePath(),
+        args: [
+            '--no-sandbox',
+            '--disable-setuid-sandbox',
+            '--disable-dev-shm-usage',
+            '--disable-gpu',
+            '--disable-blink-features=AutomationControlled',
+        ],
+    }).then((browser) => {
+        sharedBrowser = browser;
+        browser.on('disconnected', () => {
+            if (sharedBrowser === browser) sharedBrowser = null;
+        });
+        browserLaunchPromise = null;
+        return browser;
+    }).catch((err) => {
+        browserLaunchPromise = null;
+        throw err;
+    });
+
+    return browserLaunchPromise;
+};
+
+export const crawlDomainStealth = async (domainObj, options = {}) => {
+    const { skipHttpFallback = false } = options;
+    const rawDomain = typeof domainObj === 'string' ? domainObj : (domainObj?.domain || domainObj?.url || '');
+    let cleanInput = String(rawDomain || '').trim().replace(/^['"\(\[<]+|['"\)\]>.,;]+$/g, '');
+    if (!cleanInput) {
+        return {
+            url: rawDomain,
+            domain: rawDomain,
+            status: 'error',
+            error: 'Invalid domain',
+            emails: { contact: [], editorial: [], advertising: [], support: [], other: [] },
+            all_emails_flat: [],
+            pages_checked: [],
+        };
+    }
+    if (!/^https?:\/\//i.test(cleanInput)) {
         cleanInput = `https://${cleanInput}`;
     }
 
     let baseUrl = cleanInput;
     let rootDomain;
+    let initialPath = '/';
     try {
         const u = new URL(baseUrl);
-        rootDomain = u.hostname.replace(/^www\./i, '');
+        rootDomain = u.hostname.replace(/^www\./i, '').toLowerCase();
         baseUrl = `${u.protocol}//${u.host}`;
+        if (u.pathname && u.pathname !== '/') initialPath = u.pathname;
     } catch {
-        return { url: cleanInput, domain: rawDomain, status: 'error', error: 'Invalid domain' };
+        return {
+            url: cleanInput,
+            domain: rawDomain,
+            status: 'error',
+            error: 'Invalid domain',
+            emails: { contact: [], editorial: [], advertising: [], support: [], other: [] },
+            all_emails_flat: [],
+            pages_checked: [],
+        };
     }
 
     const payload = {
         url: baseUrl,
         domain: rootDomain,
         status: 'scanning',
+        emails: { contact: [], editorial: [], advertising: [], support: [], other: [] },
         all_emails_flat: [],
+        contact_form_url: null,
+        pages_checked: [],
+        source: 'stealth_crawler',
+        confidence: null,
         notes: '',
-        source: 'stealth_crawler'
+        phones: [],
+        socials: { linkedin: '', twitter: '', facebook: '', instagram: '' },
+        title: '',
+        description: '',
     };
 
-    let browser;
+    let page = null;
+    await acquireTabSlot();
     try {
-        browser = await puppeteer.launch({
-            headless: "new",
-            executablePath: getSystemChromePath(),
-            args: [
-                '--no-sandbox',
-                '--disable-setuid-sandbox',
-                '--disable-dev-shm-usage',
-                '--disable-gpu',
-                '--disable-blink-features=AutomationControlled'
-            ]
+        const browser = await getSharedBrowser();
+        page = await browser.newPage();
+        await page.setViewport({ width: 1280, height: 800 });
+        await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36');
+
+        // Block heavy images/fonts/media to speed up rendering across 100 websites
+        await page.setRequestInterception(true);
+        page.on('request', (req) => {
+            const type = req.resourceType();
+            if (type === 'image' || type === 'media' || type === 'font' || type === 'stylesheet') {
+                req.abort().catch(() => {});
+            } else {
+                req.continue().catch(() => {});
+            }
         });
 
-        const page = await browser.newPage();
-        await page.setViewport({ width: 1280, height: 720 });
-        await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36');
+        const allFoundEmails = new Set();
+        let contactFormOnlyUrl = null;
+        const visited = new Set();
+        const candidatePaths = [initialPath];
+        if (initialPath !== '/') candidatePaths.push('/');
 
-        // Navigate to homepage
-        await page.goto(baseUrl, { waitUntil: 'networkidle2', timeout: 25000 });
+        const visitUrl = async (targetPath) => {
+            if (visited.has(targetPath)) return [];
+            visited.add(targetPath);
+            payload.pages_checked.push(targetPath);
 
-        const emails = new Set();
+            const targetUrl = targetPath.startsWith('http') ? targetPath : `${baseUrl}${targetPath.startsWith('/') ? '' : '/'}${targetPath}`;
+            await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 18000 });
+            await new Promise(r => setTimeout(r, 1200));
 
-        const extractFromCurrentPage = async () => {
-            const text = await page.evaluate(() => document.body.innerText || '');
-            const html = await page.evaluate(() => document.documentElement.outerHTML || '');
+            const html = await page.content();
+            const finalUrl = page.url() || targetUrl;
+            const signals = extractPageSignals(html, finalUrl, rootDomain);
 
-            // 1. Regex on text
-            const matches = text.match(EMAIL_REGEX) || [];
-            for (const e of matches) emails.add(e.toLowerCase());
+            if (!payload.title && signals.meta.title) payload.title = signals.meta.title;
+            if (!payload.description && signals.meta.description) payload.description = signals.meta.description;
 
-            // 2. Mailto links
-            const mailtoMatches = html.match(/mailto:([^\s"'\?]+)/gi) || [];
-            for (const m of mailtoMatches) {
-                const e = m.replace(/mailto:/i, '').toLowerCase();
-                emails.add(e);
+            for (const k of ['linkedin', 'twitter', 'facebook', 'instagram']) {
+                if (!payload.socials[k] && signals.socials[k]) payload.socials[k] = signals.socials[k];
+            }
+            for (const p of signals.phones) {
+                if (!payload.phones.includes(p) && payload.phones.length < 4) payload.phones.push(p);
+            }
+            if (!contactFormOnlyUrl && signals.hasForm) {
+                contactFormOnlyUrl = finalUrl;
+            }
+            for (const em of signals.extracted) {
+                allFoundEmails.add(em);
             }
 
-            // 3. Cloudflare data-cfemail
-            const cfMatches = await page.evaluate(() => {
-                const nodes = Array.from(document.querySelectorAll('[data-cfemail]'));
-                return nodes.map(n => n.getAttribute('data-cfemail')).filter(Boolean);
-            });
-            for (const hash of cfMatches) {
-                const dec = decodeCfEmail(hash);
-                if (dec) emails.add(dec.toLowerCase());
-            }
+            return signals.discoveredPaths;
         };
 
-        await extractFromCurrentPage();
+        // Visit homepage / initial URL
+        const discovered = await visitUrl(candidatePaths.shift());
+        for (const dp of discovered.slice(0, 4)) {
+            if (!candidatePaths.includes(dp)) candidatePaths.push(dp);
+        }
+        for (const fallback of ['/contact', '/contact-us', '/about']) {
+            if (!candidatePaths.includes(fallback)) candidatePaths.push(fallback);
+        }
 
-        // If no emails found on homepage, try to find and click/navigate to Contact or About page
-        if (emails.size === 0) {
-            const contactHref = await page.evaluate(() => {
-                const links = Array.from(document.querySelectorAll('a'));
-                const contactLink = links.find(l => {
-                    const t = (l.innerText || '').toLowerCase();
-                    const h = (l.getAttribute('href') || '').toLowerCase();
-                    return t.includes('contact') || t.includes('about') || h.includes('contact') || h.includes('about');
-                });
-                return contactLink ? contactLink.href : null;
-            });
-
-            if (contactHref && contactHref.startsWith('http')) {
-                try {
-                    await page.goto(contactHref, { waitUntil: 'networkidle2', timeout: 15000 });
-                    await extractFromCurrentPage();
-                } catch {}
+        // Visit up to 4 additional high-intent pages if emails still needed
+        while (candidatePaths.length > 0 && payload.pages_checked.length < 5 && allFoundEmails.size < 5) {
+            const nextPath = candidatePaths.shift();
+            try {
+                await visitUrl(nextPath);
+            } catch {
+                // Skip individual subpage timeout
             }
         }
 
-        const validEmails = [];
-        for (const email of emails) {
-            if (isValidEmail(email)) validEmails.push(email);
-        }
+        const uniqueDomains = [...new Set([...allFoundEmails].map(e => e.split('@')[1]).filter(Boolean))];
+        const mxResults = await Promise.all(uniqueDomains.map(async d => [d, await checkEmailDomainMx(d)]));
+        const validMxDomains = new Set(mxResults.filter(([, valid]) => valid).map(([d]) => d));
+        const verifiedSet = new Set([...allFoundEmails].filter(e => validMxDomains.has(e.split('@')[1])));
 
-        payload.all_emails_flat = validEmails;
-        if (validEmails.length > 0) {
+        const { emails, flat } = categorizeEmails(verifiedSet, rootDomain);
+        payload.emails = emails;
+        payload.all_emails_flat = flat;
+
+        if (flat.length > 0) {
             payload.status = 'found';
-            payload.notes = `Stealth scan completed. Found ${validEmails.length} emails.`;
-        } else {
-            // Fall back to robust HTTP multi-page crawler
-            const standardResult = await crawlDomain(domainObj);
-            return standardResult;
+            const hasDomainMatch = flat.some(e => {
+                const d = e.split('@')[1] || '';
+                return d === rootDomain || d.endsWith('.' + rootDomain);
+            });
+            payload.confidence = hasDomainMatch ? 'high' : 'medium';
+            payload.notes = `Stealth browser visited ${payload.pages_checked.length} page(s) and extracted ${flat.length} MX-verified email(s).`;
+            return payload;
         }
-    } catch (err) {
-        // Fallback: If Puppeteer headless browser fails (e.g. Chrome not installed on host), seamlessly fall back to HTTP crawler
-        try {
-            const fallbackResult = await crawlDomain(domainObj);
-            return fallbackResult;
-        } catch {
-            payload.status = 'error';
-            payload.notes = err.message;
-        }
-    } finally {
-        if (browser) {
-            try { await browser.close(); } catch {}
-        }
-    }
 
-    return payload;
+        if (!skipHttpFallback) {
+            const httpFallback = await crawlDomain(domainObj, { stealthFallback: false });
+            if (httpFallback?.all_emails_flat?.length > 0 || httpFallback?.status === 'contact_form_only') {
+                return httpFallback;
+            }
+        }
+
+        if (contactFormOnlyUrl) {
+            payload.status = 'contact_form_only';
+            payload.contact_form_url = contactFormOnlyUrl;
+            payload.confidence = 'medium';
+            payload.notes = 'Stealth scan found no public email, but detected an active contact form.';
+        } else {
+            payload.status = 'not_found';
+            payload.notes = `Stealth scan visited ${payload.pages_checked.length} page(s), no public emails found.`;
+        }
+        return payload;
+    } catch (err) {
+        if (!skipHttpFallback) {
+            try {
+                return await crawlDomain(domainObj, { stealthFallback: false });
+            } catch {}
+        }
+        payload.status = 'error';
+        payload.error = err.message;
+        payload.notes = err.message;
+        return payload;
+    } finally {
+        if (page) {
+            try { await page.close(); } catch {}
+        }
+        releaseTabSlot();
+    }
 };

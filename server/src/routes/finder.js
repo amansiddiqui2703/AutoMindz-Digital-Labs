@@ -7,32 +7,46 @@ import { crawlDomainStealth } from '../services/stealthCrawler.js';
 import { parseCSV } from '../utils/csv.js';
 import Contact from '../models/Contact.js';
 import planLimits from '../middleware/planLimits.js';
-import { PLAN_LIMITS } from '../middleware/planLimits.js';
+import { isValidEmail } from '../utils/validators.js';
 
 const router = Router();
 
-// Rate limiter for public searches (Free Tools / Public visitors)
+// Rate limiter for public searches (supports scanning up to 100 websites sequentially)
 const publicSearchLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 30, // 30 free searches per 15 min per IP
-    message: { error: 'Free search limit reached (30 queries / 15 min). Please wait or sign up for a free account for higher volume!' },
+    windowMs: 15 * 60 * 1000,
+    max: 250,
+    message: { error: 'Free search limit reached (250 queries / 15 min). Please wait a few minutes or sign up for higher volume!' },
     standardHeaders: true,
     legacyHeaders: false,
 });
 
-// BUG FIX [BUG-7]: Add file type validation for CSV uploads
-const upload = multer({ 
-  storage: multer.memoryStorage(), 
-  limits: { fileSize: 5 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => {
-    const isCsv = file.mimetype === 'text/csv' || file.originalname.toLowerCase().endsWith('.csv');
-    if (isCsv) {
-      cb(null, true);
-    } else {
-      cb(new Error('Only CSV files are allowed'), false);
-    }
-  }
+const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+        const isCsv = file.mimetype === 'text/csv' || file.originalname.toLowerCase().endsWith('.csv');
+        if (isCsv) {
+            cb(null, true);
+        } else {
+            cb(new Error('Only CSV files are allowed'), false);
+        }
+    },
 });
+
+const normalizeDomainList = (rawDomains = [], maxCount = 100) => {
+    const seen = new Set();
+    const cleaned = [];
+    for (const entry of rawDomains) {
+        const val = String(entry || '').trim().replace(/^['"\(\[<]+|['"\)\]>.,;]+$/g, '');
+        if (!val) continue;
+        const key = val.toLowerCase().replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '');
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        cleaned.push(val);
+        if (cleaned.length >= maxCount) break;
+    }
+    return cleaned;
+};
 
 // Public single domain search (No login required, rate-limited for Free Tools)
 router.post('/public-search', publicSearchLimiter, async (req, res) => {
@@ -42,21 +56,9 @@ router.post('/public-search', publicSearchLimiter, async (req, res) => {
             return res.status(400).json({ error: 'Domain or website URL is required' });
         }
 
-        let result;
-        if (advanced) {
-            result = await crawlDomainStealth(domain.trim());
-            if (result.all_emails_flat && result.all_emails_flat.length > 0 && (!result.emails || !Object.keys(result.emails).length)) {
-                result.emails = {
-                    contact: [],
-                    editorial: [],
-                    advertising: [],
-                    support: [],
-                    other: result.all_emails_flat
-                };
-            }
-        } else {
-            result = await crawlDomain(domain.trim());
-        }
+        const result = advanced
+            ? await crawlDomainStealth(domain.trim())
+            : await crawlDomain(domain.trim());
 
         res.json({ result });
     } catch (error) {
@@ -67,17 +69,22 @@ router.post('/public-search', publicSearchLimiter, async (req, res) => {
 // Search single domain (authenticated dashboard user)
 router.post('/search', auth, async (req, res) => {
     try {
-        const { domain } = req.body;
-        if (!domain) return res.status(400).json({ error: 'Domain required' });
+        const { domain, advanced } = req.body;
+        if (!domain || typeof domain !== 'string' || !domain.trim()) {
+            return res.status(400).json({ error: 'Domain required' });
+        }
 
-        const result = await crawlDomain(domain);
+        const result = advanced
+            ? await crawlDomainStealth(domain.trim())
+            : await crawlDomain(domain.trim());
+
         res.json({ result });
     } catch (error) {
         res.status(500).json({ error: 'Search failed' });
     }
 });
 
-// Search multiple domains
+// Search multiple domains (up to 100 websites)
 router.post('/search-bulk', auth, async (req, res) => {
     try {
         const { domains } = req.body;
@@ -85,27 +92,33 @@ router.post('/search-bulk', auth, async (req, res) => {
             return res.status(400).json({ error: 'Domains array required' });
         }
 
-        const results = await crawlDomains(domains.slice(0, 50)); // max 50
-        res.json({ results });
+        const targetDomains = normalizeDomainList(domains, 100);
+        if (!targetDomains.length) {
+            return res.status(400).json({ error: 'No valid domains provided' });
+        }
+
+        const results = await crawlDomains(targetDomains);
+        res.json({ results, total: targetDomains.length });
     } catch (error) {
         res.status(500).json({ error: 'Bulk search failed' });
     }
 });
 
-// Search from CSV
+// Search from CSV (up to 100 websites)
 router.post('/search-csv', auth, upload.single('file'), async (req, res) => {
     try {
         if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
 
         const rows = await parseCSV(req.file.buffer);
-        const domains = rows
+        const rawDomains = rows
             .map(r => r.domain || r.Domain || r.website || r.Website || r.url || r.URL || '')
             .filter(Boolean);
 
-        if (!domains.length) return res.status(400).json({ error: 'No domains found in CSV' });
+        const targetDomains = normalizeDomainList(rawDomains, 100);
+        if (!targetDomains.length) return res.status(400).json({ error: 'No domains found in CSV' });
 
-        const results = await crawlDomains(domains.slice(0, 50));
-        res.json({ results });
+        const results = await crawlDomains(targetDomains);
+        res.json({ results, total: targetDomains.length });
     } catch (error) {
         res.status(500).json({ error: 'CSV search failed' });
     }
@@ -114,10 +127,9 @@ router.post('/search-csv', auth, upload.single('file'), async (req, res) => {
 // Add found emails to contacts
 router.post('/add-to-contacts', auth, planLimits, async (req, res) => {
     try {
-        const { emails } = req.body; // array of { email, domain }
+        const { emails } = req.body; // array of { email, domain, ... }
         if (!Array.isArray(emails)) return res.status(400).json({ error: 'Emails array required' });
 
-        // BUG-09: Check plan limits before adding contacts
         const currentCount = await Contact.countDocuments({ userId: req.user.id });
         const maxContacts = req.planLimits.contacts;
         let remaining = maxContacts - currentCount;
@@ -129,18 +141,22 @@ router.post('/add-to-contacts', auth, planLimits, async (req, res) => {
         let added = 0;
         for (const item of emails) {
             if (remaining <= 0) break;
+            const cleanEmail = String(item?.email || '').trim().toLowerCase();
+            if (!isValidEmail(cleanEmail)) continue;
+
             try {
                 const updateData = {
                     userId: req.user.id,
-                    email: item.email.toLowerCase(),
+                    email: cleanEmail,
                     company: item.domain || '',
+                    website: item.domain ? (item.domain.startsWith('http') ? item.domain : `https://${item.domain}`) : '',
                     source: 'finder',
                 };
 
                 if (item.phone) updateData.phone = item.phone;
                 if (item.linkedin) updateData.linkedIn = item.linkedin;
                 if (item.twitter) updateData.twitter = item.twitter;
-                
+
                 const customFields = {};
                 if (item.facebook) customFields.facebook = item.facebook;
                 if (item.instagram) customFields.instagram = item.instagram;
@@ -152,7 +168,7 @@ router.post('/add-to-contacts', auth, planLimits, async (req, res) => {
                 }
 
                 await Contact.findOneAndUpdate(
-                    { userId: req.user.id, email: item.email.toLowerCase() },
+                    { userId: req.user.id, email: cleanEmail },
                     { $set: updateData },
                     { upsert: true }
                 );
