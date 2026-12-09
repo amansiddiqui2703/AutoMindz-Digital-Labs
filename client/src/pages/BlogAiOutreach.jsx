@@ -9,31 +9,38 @@ export default function BlogAiOutreach() {
   return (
     <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900 font-sans">
       <SEO 
-        title="AI Cold Email Outreach: How to 5x Your B2B Reply Rates in 2026"
-        description="Discover how modern sales teams use AI to personalize cold outreach at scale. Learn high-converting frameworks, Gemini AI prompts, and follow-up strategies."
+        title="AI Cold Email Strategy: 5x Reply Rates | AutoMindz"
+        description="Discover how sales teams use AI to personalize cold email at scale. Learn high-converting frameworks, Gemini AI prompts, and follow-up timing."
         type="article"
+        image="https://automindzdigitallabs.online/blog/ai-cold-email-outreach.jpg"
         url={CANONICAL_URL}
         canonical={CANONICAL_URL}
         customSchema={{
             "@context": "https://schema.org",
             "@type": "Article",
-            "headline": "AI Cold Email Outreach: How to 5x Your B2B Reply Rates in 2026",
-            "description": "Discover how modern sales teams use AI to personalize cold outreach at scale with high-converting frameworks and follow-up sequencing.",
+            "headline": "AI Cold Email Outreach: How to 5x Your B2B Reply Rates",
+            "description": "Discover how sales teams use AI to personalize cold email at scale. Learn high-converting frameworks, Gemini AI prompts, and follow-up timing.",
             "image": "https://automindzdigitallabs.online/blog/ai-cold-email-outreach.jpg",
             "author": {
                 "@type": "Organization",
-                "name": "AutoMindz Editorial Team"
+                "name": "AutoMindz Editorial Team",
+                "url": "https://automindzdigitallabs.online"
             },
             "publisher": {
                 "@type": "Organization",
+                "@id": "https://automindzdigitallabs.online/#organization",
                 "name": "AutoMindz Digital Labs",
+                "url": "https://automindzdigitallabs.online",
                 "logo": {
                     "@type": "ImageObject",
-                    "url": "https://automindzdigitallabs.online/og-image.jpg"
+                    "url": "https://automindzdigitallabs.online/og-image.jpg",
+                    "width": 1200,
+                    "height": 630
                 }
             },
             "datePublished": "2026-10-19T11:00:00+05:30",
-            "dateModified": "2026-11-28T00:00:00+00:00"
+            "dateModified": "2026-12-10T00:00:00+00:00",
+            "mainEntityOfPage": CANONICAL_URL
         }}
       />
 

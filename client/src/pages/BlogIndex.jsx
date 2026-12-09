@@ -1,4 +1,4 @@
-import SEO from '../components/SEO.jsx';
+import SEO, { ORGANIZATION_SCHEMA } from '../components/SEO.jsx';
 import { Link } from 'react-router-dom';
 import { Zap, ArrowRight } from 'lucide-react';
 
@@ -6,8 +6,8 @@ export default function BlogIndex() {
   return (
     <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900">
       <SEO
-        title="Cold Email Outreach & B2B Lead Generation Blog | AutoMindz"
-        description="Actionable strategies on B2B cold email outreach, best link building agency evaluations, BuzzStream & Brevo alternatives, multi-inbox deliverability, and sales automation."
+        title="Cold Email & Lead Generation Blog | AutoMindz"
+        description="Actionable guides on B2B cold email outreach, link building agencies, BuzzStream & Brevo alternatives, multi-inbox rotation, and deliverability."
         url="https://automindzdigitallabs.online/blog"
         canonical="https://automindzdigitallabs.online/blog"
         customSchema={{
@@ -15,7 +15,8 @@ export default function BlogIndex() {
             "@type": "CollectionPage",
             "name": "AutoMindz Blog",
             "url": "https://automindzdigitallabs.online/blog",
-            "description": "Actionable strategies on B2B cold email outreach, best link building agency evaluations, BuzzStream & Brevo alternatives, multi-inbox deliverability, and sales automation."
+            "description": "Actionable guides on B2B cold email outreach, link building agencies, BuzzStream & Brevo alternatives, multi-inbox rotation, and deliverability.",
+            "publisher": ORGANIZATION_SCHEMA
         }}
       />
 

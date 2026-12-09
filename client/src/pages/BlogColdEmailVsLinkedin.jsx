@@ -110,14 +110,18 @@ export default function BlogColdEmailVsLinkedin() {
                 },
                 'publisher': {
                     '@type': 'Organization',
+                    '@id': 'https://automindzdigitallabs.online/#organization',
                     'name': 'AutoMindz Digital Labs',
+                    'url': 'https://automindzdigitallabs.online',
                     'logo': {
                         '@type': 'ImageObject',
-                        'url': 'https://automindzdigitallabs.online/og-image.jpg'
+                        'url': 'https://automindzdigitallabs.online/og-image.jpg',
+                        'width': 1200,
+                        'height': 630
                     }
                 },
                 'datePublished': '2026-11-28T00:00:00+00:00',
-                'dateModified': '2026-11-28T00:00:00+00:00',
+                'dateModified': '2026-12-10T00:00:00+00:00',
                 'mainEntityOfPage': CANONICAL_URL,
                 'wordCount': 1420
             },
@@ -139,8 +143,9 @@ export default function BlogColdEmailVsLinkedin() {
     return (
         <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900 font-sans">
             <SEO
-                title="Cold Email vs LinkedIn Outreach: Which Wins in 2027?"
-                description="Compare Cold Email vs LinkedIn Outreach for B2B pipeline growth in 2027. Discover response rates, costs, weekly limits, and omnichannel workflows."
+                title="Cold Email vs LinkedIn Outreach (2026) | AutoMindz"
+                description="Compare Cold Email vs LinkedIn Outreach for B2B pipeline growth. Review reply rates, costs, weekly limits, and multi-channel B2B playbooks."
+                type="article"
                 url={CANONICAL_URL}
                 canonical={CANONICAL_URL}
                 image="https://automindzdigitallabs.online/blog/cold-email-vs-linkedin-outreach.svg"

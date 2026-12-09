@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import SEO from '../components/SEO.jsx';
+import SEO, { ORGANIZATION_SCHEMA } from '../components/SEO.jsx';
 import { 
     Zap, 
     Search, 
@@ -113,8 +113,8 @@ export default function FreeTools() {
     return (
         <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900 font-sans">
             <SEO
-                title="Free B2B Outreach & Lead Generation Tools | AutoMindz"
-                description="Explore free B2B growth and cold outreach tools by AutoMindz. Extract verified business emails from websites, audit email deliverability, and scale sales pipeline."
+                title="Free B2B Outreach & Email Tools | AutoMindz"
+                description="Explore 100% free B2B outreach tools by AutoMindz. Extract verified emails from websites, audit deliverability, and scale cold campaigns."
                 url={CANONICAL_URL}
                 canonical={CANONICAL_URL}
                 customSchema={{
@@ -122,12 +122,8 @@ export default function FreeTools() {
                     "@type": "CollectionPage",
                     "name": "AutoMindz Free B2B Outreach Tools Hub",
                     "url": CANONICAL_URL,
-                    "description": "Collection of free B2B cold email outreach, website email finder, and deliverability audit tools.",
-                    "provider": {
-                        "@type": "Organization",
-                        "name": "AutoMindz Digital Labs",
-                        "url": "https://automindzdigitallabs.online"
-                    }
+                    "description": "Explore 100% free B2B outreach tools by AutoMindz. Extract verified emails from websites, audit deliverability, and scale cold campaigns.",
+                    "provider": ORGANIZATION_SCHEMA
                 }}
             />
 

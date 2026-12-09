@@ -44,10 +44,11 @@ export default function BlogSpamIssues() {
             {
                 "@type": "Article",
                 "@id": `${CANONICAL_URL}#article`,
-                "headline": "Escaping the Spam Folder: The Technical Guide to Email Reputation & Primary Inbox Placement",
-                "description": "Is your company's email landing in the spam folder? Learn how to diagnose ISP spam penalties, fix DNS authentication, and restore sender reputation.",
+                "headline": "Escaping the Spam Folder: Domain Reputation & Inbox Guide",
+                "description": "Is your company email landing in the spam folder? Learn how to diagnose ISP spam penalties, fix SPF/DKIM/DMARC, and restore domain reputation.",
+                "image": "https://automindzdigitallabs.online/og-image.jpg",
                 "author": { "@type": "Organization", "name": "AutoMindz Digital Labs", "url": "https://automindzdigitallabs.online" },
-                "publisher": { "@type": "Organization", "name": "AutoMindz Digital Labs", "logo": { "@type": "ImageObject", "url": "https://automindzdigitallabs.online/og-image.jpg" } },
+                "publisher": { "@type": "Organization", "@id": "https://automindzdigitallabs.online/#organization", "name": "AutoMindz Digital Labs", "url": "https://automindzdigitallabs.online", "logo": { "@type": "ImageObject", "url": "https://automindzdigitallabs.online/og-image.jpg", "width": 1200, "height": 630 } },
                 "datePublished": "2026-02-20T08:00:00+00:00",
                 "dateModified": "2026-11-28T00:00:00+00:00",
                 "mainEntityOfPage": CANONICAL_URL,
@@ -68,8 +69,8 @@ export default function BlogSpamIssues() {
     return (
         <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900 font-sans">
             <SEO
-                title="Escaping the Spam Folder: Domain Reputation Guide | AutoMindz"
-                description="Is your company's email landing in the spam folder? Learn how to diagnose ISP spam penalties, fix DNS authentication, and restore sender reputation."
+                title="Escaping the Spam Folder: Complete Guide | AutoMindz"
+                description="Is your company email landing in the spam folder? Learn how to diagnose ISP spam penalties, fix SPF/DKIM/DMARC, and restore domain reputation."
                 type="article"
                 url={CANONICAL_URL}
                 canonical={CANONICAL_URL}

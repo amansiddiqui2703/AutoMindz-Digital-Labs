@@ -44,10 +44,11 @@ export default function BlogPost() {
             {
                 "@type": "Article",
                 "@id": `${CANONICAL_URL}#article`,
-                "headline": "Best Free Cold Email Software in 2026: Why Agencies Are Switching to AutoMindz",
-                "description": "Looking for free cold email software? AutoMindz offers AI personalization, follow-up automation & 50 free emails/day. The affordable Instantly alternative.",
+                "headline": "Best Free Cold Email Software: Why Agencies Switch to AutoMindz",
+                "description": "Looking for free cold email software? AutoMindz includes Gemini AI personalization, automated follow-ups, and 50 free sends/day with zero fees.",
+                "image": "https://automindzdigitallabs.online/og-image.jpg",
                 "author": { "@type": "Organization", "name": "AutoMindz Digital Labs", "url": "https://automindzdigitallabs.online" },
-                "publisher": { "@type": "Organization", "name": "AutoMindz Digital Labs", "logo": { "@type": "ImageObject", "url": "https://automindzdigitallabs.online/og-image.jpg" } },
+                "publisher": { "@type": "Organization", "@id": "https://automindzdigitallabs.online/#organization", "name": "AutoMindz Digital Labs", "url": "https://automindzdigitallabs.online", "logo": { "@type": "ImageObject", "url": "https://automindzdigitallabs.online/og-image.jpg", "width": 1200, "height": 630 } },
                 "datePublished": "2026-01-01T08:00:00+08:00",
                 "dateModified": "2026-11-28T00:00:00+00:00",
                 "mainEntityOfPage": CANONICAL_URL,
@@ -68,8 +69,8 @@ export default function BlogPost() {
     return (
         <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900 font-sans">
             <SEO
-                title="Best Free Cold Email Software in 2026 — AutoMindz vs Instantly"
-                description="Looking for free cold email software? AutoMindz offers AI personalization, follow-up automation & 50 free emails/day. The affordable Instantly alternative."
+                title="Best Free Cold Email Software: 2026 Review | AutoMindz"
+                description="Looking for free cold email software? AutoMindz includes Gemini AI personalization, automated follow-ups, and 50 free sends/day with zero fees."
                 type="article"
                 url={CANONICAL_URL}
                 canonical={CANONICAL_URL}

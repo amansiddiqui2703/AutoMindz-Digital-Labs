@@ -1,6 +1,6 @@
 import React, { useState, useRef, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import SEO from '../components/SEO.jsx';
+import SEO, { ORGANIZATION_SCHEMA } from '../components/SEO.jsx';
 import api from '../api/client.js';
 import toast from 'react-hot-toast';
 import { parseWebsiteList, exportFinderResultsCSV } from '../utils/domainParser.js';
@@ -210,24 +210,22 @@ export default function FreeEmailFinder() {
     const structuredSchema = {
         "@context": "https://schema.org",
         "@graph": [
+            ORGANIZATION_SCHEMA,
             {
                 "@type": "SoftwareApplication",
                 "name": "AutoMindz Free B2B Email Finder",
                 "applicationCategory": "BusinessApplication",
                 "operatingSystem": "Web",
                 "url": CANONICAL_URL,
-                "description": "Free B2B Email Finder to extract verified business emails, phone numbers, and social profiles directly from any company website URL.",
+                "description": "Paste up to 100 company websites to crawl each site one-by-one and extract MX-verified business emails, phone numbers, and social profiles.",
                 "offers": {
                     "@type": "Offer",
                     "price": "0",
                     "priceCurrency": "USD",
-                    "category": "FreeTool"
+                    "availability": "https://schema.org/OnlineOnly",
+                    "url": CANONICAL_URL
                 },
-                "publisher": {
-                    "@type": "Organization",
-                    "name": "AutoMindz Digital Labs",
-                    "url": "https://automindzdigitallabs.online"
-                }
+                "publisher": { "@id": "https://automindzdigitallabs.online/#organization" }
             },
             {
                 "@type": "FAQPage",
@@ -246,8 +244,8 @@ export default function FreeEmailFinder() {
     return (
         <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900 font-sans">
             <SEO
-                title="Free B2B Email Finder — Extract Business Emails from Websites | AutoMindz"
-                description="Free B2B Email Finder by AutoMindz. Extract verified business emails, direct contact details, phone numbers, and social profiles directly from any website in seconds."
+                title="Free B2B Email Finder (100 Sites) | AutoMindz"
+                description="Paste up to 100 company websites to crawl each site one-by-one and extract MX-verified business emails, phone numbers, and social profiles."
                 url={CANONICAL_URL}
                 canonical={CANONICAL_URL}
                 customSchema={structuredSchema}

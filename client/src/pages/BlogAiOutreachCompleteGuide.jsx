@@ -47,7 +47,7 @@ export default function BlogAiOutreachCompleteGuide() {
                 'description': 'Comprehensive masterclass on implementing AI-driven cold email outreach, prompt engineering, multi-inbox deliverability, and automated follow-ups.',
                 'image': 'https://automindzdigitallabs.online/blog/ai-cold-email-outreach-guide.svg',
                 'datePublished': '2026-11-28T09:00:00+00:00',
-                'dateModified': '2027-01-15T12:00:00+00:00',
+                'dateModified': '2026-12-10T00:00:00+00:00',
                 'author': {
                     '@type': 'Organization',
                     'name': 'AutoMindz Editorial Board',
@@ -55,10 +55,14 @@ export default function BlogAiOutreachCompleteGuide() {
                 },
                 'publisher': {
                     '@type': 'Organization',
+                    '@id': 'https://automindzdigitallabs.online/#organization',
                     'name': 'AutoMindz Digital Labs',
+                    'url': 'https://automindzdigitallabs.online',
                     'logo': {
                         '@type': 'ImageObject',
-                        'url': 'https://automindzdigitallabs.online/og-image.jpg'
+                        'url': 'https://automindzdigitallabs.online/og-image.jpg',
+                        'width': 1200,
+                        'height': 630
                     }
                 },
                 'mainEntityOfPage': CANONICAL_URL
@@ -81,8 +85,9 @@ export default function BlogAiOutreachCompleteGuide() {
     return (
         <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900 font-sans">
             <SEO
-                title="AI Cold Email Outreach: Complete 2027 Strategy Guide"
-                description="Discover how AI-powered cold email outreach transforms B2B prospecting. Learn prompt engineering, dynamic icebreakers, sequence branching, and setup."
+                title="AI Cold Email Outreach: Strategy Guide | AutoMindz"
+                description="Discover how AI cold email outreach transforms B2B prospecting. Learn Gemini prompt engineering, icebreakers, and multi-inbox sequence automation."
+                type="article"
                 url={CANONICAL_URL}
                 canonical={CANONICAL_URL}
                 image="https://automindzdigitallabs.online/blog/ai-cold-email-outreach-guide.svg"

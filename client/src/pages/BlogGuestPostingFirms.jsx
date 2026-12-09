@@ -32,7 +32,7 @@ const AGENCIES = [
     {
         rank: 2,
         name: 'Unlimited Marketing',
-        url: 'http://unlimitedmarketing.net',
+        url: 'https://unlimitedmarketing.net/',
         founded: '2017',
         hq: 'Enterprise Digital Marketing Division',
         teamSize: '35+ Copywriters & PR Strategists',
@@ -219,11 +219,11 @@ export default function BlogGuestPostingFirms() {
                     'name': 'AutoMindz Digital Labs',
                     'url': 'https://automindzdigitallabs.online'
                 },
-                'headline': 'Top 8 Firms Combining Guest Posting and Content Writing Excellence (2027 Review)',
-                'description': 'A comprehensive editorial audit of the top 8 guest posting and content writing firms in 2027, reviewing Domain Authority, content quality, and white-hat outreach methodology.',
+                'headline': 'Top 8 Firms Combining Guest Posting and Content Writing Excellence',
+                'description': 'Review of the top 8 guest posting and content writing agencies. Compare Domain Authority, original human writing, and zero-PBN outreach standards.',
                 'image': 'https://automindzdigitallabs.online/blog/guest-posting-content-writing-firms.svg',
                 'datePublished': '2026-05-07T08:00:00+00:00',
-                'dateModified': '2027-01-15T12:00:00+00:00',
+                'dateModified': '2026-12-10T00:00:00+00:00',
                 'author': {
                     '@type': 'Organization',
                     'name': 'AutoMindz Editorial Board',
@@ -231,10 +231,14 @@ export default function BlogGuestPostingFirms() {
                 },
                 'publisher': {
                     '@type': 'Organization',
+                    '@id': 'https://automindzdigitallabs.online/#organization',
                     'name': 'AutoMindz Digital Labs',
+                    'url': 'https://automindzdigitallabs.online',
                     'logo': {
                         '@type': 'ImageObject',
-                        'url': 'https://automindzdigitallabs.online/og-image.jpg'
+                        'url': 'https://automindzdigitallabs.online/og-image.jpg',
+                        'width': 1200,
+                        'height': 630
                     }
                 },
                 'mainEntityOfPage': CANONICAL_URL
@@ -243,12 +247,12 @@ export default function BlogGuestPostingFirms() {
                 '@type': 'ItemList',
                 '@id': `${CANONICAL_URL}#itemlist`,
                 'name': 'Top Guest Posting and Content Writing Firms',
+                'numberOfItems': AGENCIES.length,
                 'itemListElement': AGENCIES.map((agency) => ({
                     '@type': 'ListItem',
                     'position': agency.rank,
                     'name': agency.name,
-                    'url': agency.url,
-                    'description': agency.summary
+                    'url': `${CANONICAL_URL}#agency-${agency.rank}`
                 }))
             },
             {
@@ -269,8 +273,9 @@ export default function BlogGuestPostingFirms() {
     return (
         <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900 font-sans">
             <SEO
-                title="Top 8 Firms Combining Guest Posting & Content Writing Excellence (2027)"
-                description="Comprehensive 2027 review of the top 8 guest posting and content writing agencies. Compare Domain Authority, content originality, zero-PBN standards, and outreach methodologies."
+                title="Top 8 Guest Posting & Content Writing Firms | AutoMindz"
+                description="Review of the top 8 guest posting and content writing agencies. Compare Domain Authority, original human writing, and zero-PBN outreach standards."
+                type="article"
                 url={CANONICAL_URL}
                 canonical={CANONICAL_URL}
                 image="https://automindzdigitallabs.online/blog/guest-posting-content-writing-firms.svg"
@@ -437,7 +442,7 @@ export default function BlogGuestPostingFirms() {
                     </h2>
 
                     {AGENCIES.map((agency) => (
-                        <div key={agency.rank} className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 shadow-xs hover:border-blue-300 transition-all">
+                        <div key={agency.rank} id={`agency-${agency.rank}`} className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 shadow-xs hover:border-blue-300 transition-all">
                             {/* Card Header */}
                             <div className="flex flex-wrap items-start justify-between gap-4 mb-4 pb-4 border-b border-slate-100">
                                 <div>

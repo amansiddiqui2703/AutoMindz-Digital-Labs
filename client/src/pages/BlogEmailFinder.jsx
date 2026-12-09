@@ -9,31 +9,38 @@ export default function BlogEmailFinder() {
   return (
     <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900 font-sans">
       <SEO 
-        title="How to Find Business Emails From Any Website for Free (2026 Guide)"
-        description="Learn how to find verified B2B decision-maker emails directly from company websites for free. Discover manual scraping tricks and automated AI web crawlers."
+        title="How to Find Business Emails From a Website | AutoMindz"
+        description="Learn how to find verified B2B emails directly from company websites for free using search operators, pattern checks, and live web crawlers."
         type="article"
+        image="https://automindzdigitallabs.online/blog/b2b-email-finder-guide.jpg"
         url={CANONICAL_URL}
         canonical={CANONICAL_URL}
         customSchema={{
             "@context": "https://schema.org",
             "@type": "Article",
-            "headline": "How to Find Business Emails From Any Website for Free (2026 Step-by-Step Guide)",
-            "description": "Learn how to find verified B2B decision-maker emails directly from company websites for free using manual methods and AI crawlers.",
+            "headline": "How to Find Business Emails From Any Website for Free (Step-by-Step Guide)",
+            "description": "Learn how to find verified B2B emails directly from company websites for free using search operators, pattern checks, and live web crawlers.",
             "image": "https://automindzdigitallabs.online/blog/b2b-email-finder-guide.jpg",
             "author": {
                 "@type": "Organization",
-                "name": "AutoMindz Editorial Team"
+                "name": "AutoMindz Editorial Team",
+                "url": "https://automindzdigitallabs.online"
             },
             "publisher": {
                 "@type": "Organization",
+                "@id": "https://automindzdigitallabs.online/#organization",
                 "name": "AutoMindz Digital Labs",
+                "url": "https://automindzdigitallabs.online",
                 "logo": {
                     "@type": "ImageObject",
-                    "url": "https://automindzdigitallabs.online/og-image.jpg"
+                    "url": "https://automindzdigitallabs.online/og-image.jpg",
+                    "width": 1200,
+                    "height": 630
                 }
             },
             "datePublished": "2026-10-19T10:00:00+05:30",
-            "dateModified": "2026-11-28T00:00:00+00:00"
+            "dateModified": "2026-12-10T00:00:00+00:00",
+            "mainEntityOfPage": CANONICAL_URL
         }}
       />
 

@@ -9,31 +9,38 @@ export default function BlogBuzzstreamAlternative() {
   const schema = {
     "@context": "https://schema.org",
     "@type": "Article",
-    "headline": "Best BuzzStream Alternative in 2026: Modern Link Building & Email Outreach Software",
-    "description": "Looking for a modern BuzzStream alternative for link building, digital PR, and email outreach? Compare features, deliverability, AI personalization, and pricing.",
+    "headline": "Best BuzzStream Alternative: Modern Link Building & Outreach Software",
+    "description": "Looking for a modern BuzzStream alternative for link building and digital PR? Compare multi-inbox rotation, AI personalization, and flat pricing.",
+    "image": "https://automindzdigitallabs.online/blog/buzzstream-alternative-guide.svg",
     "author": {
       "@type": "Organization",
-      "name": "AutoMindz Editorial Team"
+      "name": "AutoMindz Editorial Team",
+      "url": "https://automindzdigitallabs.online"
     },
     "publisher": {
       "@type": "Organization",
+      "@id": "https://automindzdigitallabs.online/#organization",
       "name": "AutoMindz Digital Labs",
       "url": "https://automindzdigitallabs.online",
       "logo": {
         "@type": "ImageObject",
-        "url": "https://automindzdigitallabs.online/og-image.jpg"
+        "url": "https://automindzdigitallabs.online/og-image.jpg",
+        "width": 1200,
+        "height": 630
       }
     },
-    "datePublished": "2026-10-29",
-    "dateModified": "2026-10-29",
+    "datePublished": "2026-10-29T09:00:00+00:00",
+    "dateModified": "2026-12-10T00:00:00+00:00",
     "mainEntityOfPage": CANONICAL_URL
   };
 
   return (
     <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900 font-sans">
       <SEO
-        title="Best BuzzStream Alternative in 2026: Link Building & Outreach CRM"
-        description="Looking for a modern BuzzStream alternative for blogger outreach, link building, and digital PR? Compare features, multi-inbox rotation, AI personalization, and pricing."
+        title="Best BuzzStream Alternative for Outreach | AutoMindz"
+        description="Looking for a modern BuzzStream alternative for link building and digital PR? Compare multi-inbox rotation, AI personalization, and flat pricing."
+        type="article"
+        image="https://automindzdigitallabs.online/blog/buzzstream-alternative-guide.svg"
         url={CANONICAL_URL}
         canonical={CANONICAL_URL}
         keywords="BuzzStream alternative, blogger outreach software, link building outreach software, outreach CRM, digital PR outreach tools, link building management"

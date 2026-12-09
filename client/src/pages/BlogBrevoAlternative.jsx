@@ -10,30 +10,37 @@ export default function BlogBrevoAlternative() {
     "@context": "https://schema.org",
     "@type": "Article",
     "headline": "Why AutoMindz is the Leading Brevo Alternative for B2B Cold Outreach",
-    "description": "Looking for a Brevo alternative for outbound email outreach? Learn why newsletter tools like Brevo ban cold email lists and why dedicated outreach platforms succeed.",
+    "description": "Looking for a Brevo alternative for B2B cold email outreach? See why outbound teams use multi-inbox Gmail rotation instead of opt-in ESPs.",
+    "image": "https://automindzdigitallabs.online/blog/brevo-alternative-cold-outreach.svg",
     "author": {
       "@type": "Organization",
-      "name": "AutoMindz Editorial Team"
+      "name": "AutoMindz Editorial Team",
+      "url": "https://automindzdigitallabs.online"
     },
     "publisher": {
       "@type": "Organization",
+      "@id": "https://automindzdigitallabs.online/#organization",
       "name": "AutoMindz Digital Labs",
       "url": "https://automindzdigitallabs.online",
       "logo": {
         "@type": "ImageObject",
-        "url": "https://automindzdigitallabs.online/og-image.jpg"
+        "url": "https://automindzdigitallabs.online/og-image.jpg",
+        "width": 1200,
+        "height": 630
       }
     },
-    "datePublished": "2026-10-29",
-    "dateModified": "2026-10-29",
+    "datePublished": "2026-10-29T09:00:00+00:00",
+    "dateModified": "2026-12-10T00:00:00+00:00",
     "mainEntityOfPage": CANONICAL_URL
   };
 
   return (
     <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900 font-sans">
       <SEO
-        title="Brevo Alternative for Cold Email Outreach in 2026 | AutoMindz"
-        description="Looking for a Brevo alternative for B2B cold email outreach? Discover why outbound sales teams choose dedicated multi-inbox deliverability over opt-in newsletter tools."
+        title="Brevo Alternative for Cold Email Outreach | AutoMindz"
+        description="Looking for a Brevo alternative for B2B cold email outreach? See why outbound teams use multi-inbox Gmail rotation instead of opt-in ESPs."
+        type="article"
+        image="https://automindzdigitallabs.online/blog/brevo-alternative-cold-outreach.svg"
         url={CANONICAL_URL}
         canonical={CANONICAL_URL}
         keywords="Brevo alternative, Brevo pricing, cold email software, email marketing automation, bulk email sending software, automated email follow-ups"

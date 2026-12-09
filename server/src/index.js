@@ -400,7 +400,7 @@ const LEGACY_CANONICAL_REDIRECTS = {
   '/email-finder': '/free-tools/email-finder',
 };
 
-// Canonicalize legacy routes and trailing slashes in a single 301 hop (prevents /blog -> /blog/ redirect loops)
+// Canonicalize host (www -> apex), legacy routes, and trailing slashes in a single 301 hop
 app.get('*', (req, res, next) => {
   if (
     req.path.startsWith('/api') ||
@@ -413,13 +413,17 @@ app.get('*', (req, res, next) => {
 
   const normalizedPath = normalizeRoutePath(req.path);
   const querySuffix = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+  const targetPath = LEGACY_CANONICAL_REDIRECTS[normalizedPath] || normalizedPath;
+  const host = (req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+  const needsHostRedirect = host === 'www.automindzdigitallabs.online';
+  const needsPathRedirect = Boolean(LEGACY_CANONICAL_REDIRECTS[normalizedPath]) || (req.path.length > 1 && req.path.endsWith('/'));
 
-  if (LEGACY_CANONICAL_REDIRECTS[normalizedPath]) {
-    return res.redirect(301, LEGACY_CANONICAL_REDIRECTS[normalizedPath] + querySuffix);
+  if (needsHostRedirect) {
+    return res.redirect(301, `https://automindzdigitallabs.online${targetPath}${querySuffix}`);
   }
 
-  if (req.path.length > 1 && req.path.endsWith('/')) {
-    return res.redirect(301, normalizedPath + querySuffix);
+  if (needsPathRedirect) {
+    return res.redirect(301, targetPath + querySuffix);
   }
 
   next();

@@ -46,8 +46,9 @@ export default function BlogSolveDroughts() {
                 "@id": `${CANONICAL_URL}#article`,
                 "headline": "How to Solve B2B Sales Droughts with Automated Cold Outreach",
                 "description": "Struggling with an empty pipeline? Learn how to solve B2B sales droughts by implementing an automated, high-volume cold email outreach system.",
+                "image": "https://automindzdigitallabs.online/og-image.jpg",
                 "author": { "@type": "Organization", "name": "AutoMindz Digital Labs", "url": "https://automindzdigitallabs.online" },
-                "publisher": { "@type": "Organization", "name": "AutoMindz Digital Labs", "logo": { "@type": "ImageObject", "url": "https://automindzdigitallabs.online/og-image.jpg" } },
+                "publisher": { "@type": "Organization", "@id": "https://automindzdigitallabs.online/#organization", "name": "AutoMindz Digital Labs", "url": "https://automindzdigitallabs.online", "logo": { "@type": "ImageObject", "url": "https://automindzdigitallabs.online/og-image.jpg", "width": 1200, "height": 630 } },
                 "datePublished": "2026-02-15T08:00:00+00:00",
                 "dateModified": "2026-11-28T00:00:00+00:00",
                 "mainEntityOfPage": CANONICAL_URL,
@@ -68,7 +69,7 @@ export default function BlogSolveDroughts() {
     return (
         <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900 font-sans">
             <SEO
-                title="How to Solve B2B Sales Droughts with Cold Outreach | AutoMindz"
+                title="How to Solve B2B Sales Droughts Fast | AutoMindz"
                 description="Struggling with an empty pipeline? Learn how to solve B2B sales droughts by implementing an automated, high-volume cold email outreach system."
                 type="article"
                 url={CANONICAL_URL}

@@ -9,31 +9,38 @@ export default function BlogMultiInbox() {
   return (
     <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900 font-sans">
       <SEO 
-        title="Multi-Inbox Cold Email Rotation: The Complete Guide to 99% Deliverability (2026)"
-        description="Learn how multi-inbox rotation protects your domain reputation, prevents Google spam penalties, and lets you safely scale cold email outreach."
+        title="Multi-Inbox Cold Email Rotation Guide | AutoMindz"
+        description="Learn how multi-inbox rotation protects domain reputation, prevents Gmail spam penalties, and scales cold email outreach safely every day."
         type="article"
+        image="https://automindzdigitallabs.online/blog/multi-inbox-rotation-guide.jpg"
         url={CANONICAL_URL}
         canonical={CANONICAL_URL}
         customSchema={{
             "@context": "https://schema.org",
             "@type": "Article",
             "headline": "Multi-Inbox Cold Email Rotation: How to Scale Outreach Without Spam Filters",
-            "description": "Learn how multi-inbox rotation protects your domain reputation, prevents Google spam penalties, and lets you safely scale cold email outreach.",
+            "description": "Learn how multi-inbox rotation protects domain reputation, prevents Gmail spam penalties, and scales cold email outreach safely every day.",
             "image": "https://automindzdigitallabs.online/blog/multi-inbox-rotation-guide.jpg",
             "author": {
                 "@type": "Organization",
-                "name": "AutoMindz Editorial Team"
+                "name": "AutoMindz Editorial Team",
+                "url": "https://automindzdigitallabs.online"
             },
             "publisher": {
                 "@type": "Organization",
+                "@id": "https://automindzdigitallabs.online/#organization",
                 "name": "AutoMindz Digital Labs",
+                "url": "https://automindzdigitallabs.online",
                 "logo": {
                     "@type": "ImageObject",
-                    "url": "https://automindzdigitallabs.online/og-image.jpg"
+                    "url": "https://automindzdigitallabs.online/og-image.jpg",
+                    "width": 1200,
+                    "height": 630
                 }
             },
             "datePublished": "2026-10-19T12:00:00+05:30",
-            "dateModified": "2026-10-19T12:00:00+05:30"
+            "dateModified": "2026-12-10T00:00:00+00:00",
+            "mainEntityOfPage": CANONICAL_URL
         }}
       />
 

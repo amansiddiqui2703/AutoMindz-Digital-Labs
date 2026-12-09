@@ -47,7 +47,7 @@ export default function BlogWriteColdEmailsReplies() {
                 'description': 'Master the science of cold email copywriting with proven PAS frameworks, 3-word subject lines, high-reply templates, and automated follow-ups.',
                 'image': 'https://automindzdigitallabs.online/blog/how-to-write-cold-emails-replies.svg',
                 'datePublished': '2026-11-28T09:00:00+00:00',
-                'dateModified': '2027-01-15T12:00:00+00:00',
+                'dateModified': '2026-12-10T00:00:00+00:00',
                 'author': {
                     '@type': 'Organization',
                     'name': 'AutoMindz Editorial Board',
@@ -55,10 +55,14 @@ export default function BlogWriteColdEmailsReplies() {
                 },
                 'publisher': {
                     '@type': 'Organization',
+                    '@id': 'https://automindzdigitallabs.online/#organization',
                     'name': 'AutoMindz Digital Labs',
+                    'url': 'https://automindzdigitallabs.online',
                     'logo': {
                         '@type': 'ImageObject',
-                        'url': 'https://automindzdigitallabs.online/og-image.jpg'
+                        'url': 'https://automindzdigitallabs.online/og-image.jpg',
+                        'width': 1200,
+                        'height': 630
                     }
                 },
                 'mainEntityOfPage': CANONICAL_URL
@@ -81,8 +85,9 @@ export default function BlogWriteColdEmailsReplies() {
     return (
         <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900 font-sans">
             <SEO
-                title="How to Write Cold Emails That Get Replies: 2027 Guide"
-                description="Master the art of writing high-converting B2B cold emails. Discover proven 3-word subject lines, the PAS copywriting framework, templates, and follow-ups."
+                title="How to Write Cold Emails That Get Replies | AutoMindz"
+                description="Master B2B cold emails with proven 3-word subject lines, the PAS framework, high-reply templates, and automated follow-up sequences for 2026."
+                type="article"
                 url={CANONICAL_URL}
                 canonical={CANONICAL_URL}
                 image="https://automindzdigitallabs.online/blog/how-to-write-cold-emails-replies.svg"

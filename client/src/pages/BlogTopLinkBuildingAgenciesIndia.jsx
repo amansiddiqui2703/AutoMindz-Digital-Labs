@@ -32,7 +32,7 @@ const AGENCIES = [
     {
         rank: 2,
         name: 'ThatWare LLP',
-        url: 'https://thatware.com',
+        url: 'https://thatware.co',
         founded: '2018',
         hq: 'Global AI & Semantic Engineering Hub',
         teamSize: '80+ AI & SEO Engineers',
@@ -116,7 +116,7 @@ const AGENCIES = [
     {
         rank: 6,
         name: 'Uplers',
-        url: 'https://www.uplers.com',
+        url: 'https://www.uplers.com/in/',
         founded: '2012',
         hq: 'Global Talent Network & Operations',
         teamSize: '1,000+ Dedicated Tech & Marketing Specialists',
@@ -179,7 +179,7 @@ const AGENCIES = [
     {
         rank: 9,
         name: 'Mavens & Co.',
-        url: 'https://mavensandco.com',
+        url: '',
         founded: '2019',
         hq: 'Tech & Digital PR Headquarters',
         teamSize: '45+ Digital PR Strategists',
@@ -307,11 +307,14 @@ export default function BlogTopLinkBuildingAgenciesIndia() {
                 },
                 "publisher": {
                     "@type": "Organization",
+                    "@id": "https://automindzdigitallabs.online/#organization",
                     "name": "AutoMindz Digital Labs",
                     "url": "https://automindzdigitallabs.online",
                     "logo": {
                         "@type": "ImageObject",
-                        "url": "https://automindzdigitallabs.online/og-image.jpg"
+                        "url": "https://automindzdigitallabs.online/og-image.jpg",
+                        "width": 1200,
+                        "height": 630
                     }
                 },
                 "datePublished": "2026-10-15T09:00:00+00:00",
@@ -335,8 +338,7 @@ export default function BlogTopLinkBuildingAgenciesIndia() {
                     "@type": "ListItem",
                     "position": agency.rank,
                     "name": agency.name,
-                    "url": agency.url,
-                    "description": agency.summary
+                    "url": `https://automindzdigitallabs.online/blog/top-link-building-agencies#agency-${agency.rank}`
                 }))
             },
             {
@@ -356,8 +358,8 @@ export default function BlogTopLinkBuildingAgenciesIndia() {
     return (
         <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900">
             <SEO
-                title="Top 10 Link Building Agencies (2026–2027 Review & Pricing)"
-                description="Looking for the best link building agency in 2026–2027? Compare the top 10 white-hat link building companies, real cost per backlink, DR metrics, global digital PR alternatives, and in-house outreach automation."
+                title="Top 10 Link Building Agencies (2026–2027) | AutoMindz"
+                description="Compare the top 10 white-hat link building agencies, pricing per link, DR benchmarks, global digital PR alternatives, and in-house automation."
                 url="https://automindzdigitallabs.online/blog/top-link-building-agencies"
                 canonical="https://automindzdigitallabs.online/blog/top-link-building-agencies"
                 image="https://automindzdigitallabs.online/blog/top-link-building-agencies-india.svg"
@@ -660,17 +662,19 @@ export default function BlogTopLinkBuildingAgenciesIndia() {
                             </div>
 
                             {/* Verified Direct Link */}
-                            <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                                <span className="text-xs text-slate-500">Official Website &amp; Inquiry:</span>
-                                <a
-                                    href={agency.url}
-                                    target="_blank"
-                                    rel="noopener"
-                                    className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700 hover:underline transition-colors"
-                                >
-                                    Visit {agency.name} <ExternalLink className="w-3.5 h-3.5" />
-                                </a>
-                            </div>
+                            {agency.url && (
+                                <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                                    <span className="text-xs text-slate-500">Official Website &amp; Inquiry:</span>
+                                    <a
+                                        href={agency.url}
+                                        target="_blank"
+                                        rel="noopener"
+                                        className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700 hover:underline transition-colors"
+                                    >
+                                        Visit {agency.name} <ExternalLink className="w-3.5 h-3.5" />
+                                    </a>
+                                </div>
+                            )}
                         </div>
                     ))}
                 </section>

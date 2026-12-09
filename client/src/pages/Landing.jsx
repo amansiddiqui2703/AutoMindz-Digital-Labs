@@ -5,7 +5,7 @@ import {
     Search, Star, ChevronDown, ChevronUp, Layers, CheckCircle2,
     Activity, Server, Sparkles, Building2
 } from 'lucide-react';
-import SEO from '../components/SEO.jsx';
+import SEO, { ORGANIZATION_SCHEMA } from '../components/SEO.jsx';
 
 const FEATURES = [
     {
@@ -182,10 +182,13 @@ export default function Landing() {
     const structuredData = {
         "@context": "https://schema.org",
         "@graph": [
+            ORGANIZATION_SCHEMA,
             {
                 "@type": "WebSite",
+                "@id": "https://automindzdigitallabs.online/#website",
                 "name": "AutoMindz Digital Labs",
                 "url": "https://automindzdigitallabs.online",
+                "publisher": { "@id": "https://automindzdigitallabs.online/#organization" },
                 "description": "Enterprise AI-powered cold email outreach, B2B email finder, and multi-inbox sender rotation."
             },
             {
@@ -194,12 +197,15 @@ export default function Landing() {
                 "applicationCategory": "BusinessApplication",
                 "operatingSystem": "Web",
                 "url": "https://automindzdigitallabs.online",
+                "description": "Scale B2B cold outreach with multi-inbox Gmail rotation, Gemini AI personalization, free website email finder, and automated follow-ups.",
                 "offers": {
                     "@type": "Offer",
                     "price": "0.00",
                     "priceCurrency": "USD",
-                    "category": "Freemium"
-                }
+                    "availability": "https://schema.org/OnlineOnly",
+                    "url": "https://automindzdigitallabs.online/"
+                },
+                "creator": { "@id": "https://automindzdigitallabs.online/#organization" }
             },
             {
                 "@type": "FAQPage",
@@ -218,8 +224,8 @@ export default function Landing() {
     return (
         <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900">
             <SEO
-                title="AutoMindz — Enterprise AI Cold Email Outreach & Deliverability Platform"
-                description="Scale your B2B sales pipeline with AutoMindz. Multi-inbox Gmail rotation, Gemini AI personalization, automated follow-up sequences, and deep website email scraping."
+                title="AutoMindz — AI Cold Email & Deliverability Platform"
+                description="Scale B2B cold outreach with multi-inbox Gmail rotation, Gemini AI personalization, free website email finder, and automated follow-ups."
                 url="https://automindzdigitallabs.online/"
                 canonical="https://automindzdigitallabs.online/"
                 keywords="cold email outreach, B2B cold email software, multi-inbox rotation, BuzzStream alternative, Brevo alternative, link building outreach, automated follow-ups, B2B email finder"
@@ -332,9 +338,7 @@ export default function Landing() {
 
                     {/* Featured On Badge */}
                     <div className="mt-8 flex justify-center items-center">
-                        <a href="https://nicklaunches.com/products/automindz/" target="_blank" rel="noopener" className="inline-block transition-transform hover:scale-105">
-                            <img src="https://nicklaunches.com/badges/featured.png" alt="AutoMIndz on Nick Launches" width="244" height="56" className="h-12 w-auto object-contain rounded-lg shadow-xs" />
-                        </a>
+                        <img src="https://nicklaunches.com/badges/featured.png" alt="AutoMindz Featured Badge" width="244" height="56" className="h-12 w-auto object-contain rounded-lg shadow-xs" />
                     </div>
 
                     {/* Cockpit Mockup */}

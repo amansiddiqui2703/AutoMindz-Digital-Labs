@@ -47,7 +47,7 @@ export default function BlogDeliverabilityChecklist() {
                 'description': 'The definitive technical checklist for maximizing cold email deliverability. Covers SPF, DKIM, DMARC, inbox warmup, and sender reputation.',
                 'image': 'https://automindzdigitallabs.online/blog/cold-email-deliverability-checklist.svg',
                 'datePublished': '2026-11-28T09:00:00+00:00',
-                'dateModified': '2027-01-15T12:00:00+00:00',
+                'dateModified': '2026-12-10T00:00:00+00:00',
                 'author': {
                     '@type': 'Organization',
                     'name': 'AutoMindz Technical Deliverability Board',
@@ -55,10 +55,14 @@ export default function BlogDeliverabilityChecklist() {
                 },
                 'publisher': {
                     '@type': 'Organization',
+                    '@id': 'https://automindzdigitallabs.online/#organization',
                     'name': 'AutoMindz Digital Labs',
+                    'url': 'https://automindzdigitallabs.online',
                     'logo': {
                         '@type': 'ImageObject',
-                        'url': 'https://automindzdigitallabs.online/og-image.jpg'
+                        'url': 'https://automindzdigitallabs.online/og-image.jpg',
+                        'width': 1200,
+                        'height': 630
                     }
                 },
                 'mainEntityOfPage': CANONICAL_URL
@@ -81,8 +85,9 @@ export default function BlogDeliverabilityChecklist() {
     return (
         <div className="min-h-screen bg-white text-slate-900 selection:bg-blue-100 selection:text-blue-900 font-sans">
             <SEO
-                title="Cold Email Deliverability Checklist: Escape Spam in 2027"
-                description="The ultimate 2027 cold email deliverability checklist. Configure SPF, DKIM, DMARC, warm up Google Workspace inboxes, and keep spam rates below 0.1%."
+                title="Cold Email Deliverability Checklist | AutoMindz"
+                description="Technical cold email deliverability checklist. Configure SPF, DKIM, DMARC, warm up Google Workspace inboxes, and keep spam rates under 0.1%."
+                type="article"
                 url={CANONICAL_URL}
                 canonical={CANONICAL_URL}
                 image="https://automindzdigitallabs.online/blog/cold-email-deliverability-checklist.svg"

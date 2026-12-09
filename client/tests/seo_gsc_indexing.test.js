@@ -197,8 +197,8 @@ describe('GSC Indexing & Technical SEO Complete Audit Suite', () => {
       const meta = PRERENDER_PAGES[routePath];
       assert.ok(meta, `Missing PRERENDER_PAGES entry for sitemap URL ${loc}`);
       assert.equal(meta.canonical, loc, `Canonical mismatch for ${routePath}`);
-      assert.ok(meta.title && meta.title.length > 10, `Title missing for ${routePath}`);
-      assert.ok(meta.description && meta.description.length > 40, `Description missing for ${routePath}`);
+      assert.ok(meta.title && meta.title.length > 10 && meta.title.length <= 60, `Title out of range (11..60) for ${routePath}: [${meta.title?.length}] ${meta.title}`);
+      assert.ok(meta.description && meta.description.length > 40 && meta.description.length <= 155, `Description out of range (41..155) for ${routePath}: [${meta.description?.length}] ${meta.description}`);
       assert.ok(!seenTitles.has(meta.title), `Duplicate title detected: ${meta.title}`);
       assert.ok(!seenDescriptions.has(meta.description), `Duplicate description detected: ${meta.description}`);
       seenTitles.add(meta.title);
@@ -208,6 +208,18 @@ describe('GSC Indexing & Technical SEO Complete Audit Suite', () => {
       assert.ok(!/<div\s+id=["']root["']>\s*<\/div>/i.test(rendered), `Prerendered HTML must not leave #root empty for ${routePath}`);
       assert.ok(rendered.includes(`<link rel="canonical" href="${loc}" />`), `Rendered HTML must have self-referencing canonical for ${routePath}`);
       assert.ok(rendered.includes(`content="index, follow`), `Rendered HTML must keep index, follow for ${routePath}`);
+
+      if (meta.type === 'article') {
+        assert.ok(rendered.includes('property="article:published_time"'), `Article ${routePath} must emit article:published_time meta`);
+        assert.ok(rendered.includes('property="article:modified_time"'), `Article ${routePath} must emit article:modified_time meta`);
+        assert.ok(/<time\s+datetime=/i.test(rendered), `Article ${routePath} must contain semantic <time datetime> in prerenderHtml`);
+        assert.ok(!rendered.includes('2027-01-15'), `Article ${routePath} must not contain future datePublished/dateModified`);
+      }
+
+      if (routePath === '/') {
+        assert.ok(rendered.includes('"@type":"Organization"') || rendered.includes('"@type": "Organization"'), 'Homepage must include Organization schema');
+        assert.ok(rendered.includes('foundingDate'), 'Organization schema must include complete details');
+      }
     }
 
     // Verify noindex and 404 injection remove homepage canonical and inject noindex
