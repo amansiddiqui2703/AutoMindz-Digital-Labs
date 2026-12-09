@@ -41,7 +41,8 @@ export const getMeasurementId = () => {
   } catch {
     viteId = undefined;
   }
-  const nodeId = typeof process !== 'undefined' && process.env ? process.env.VITE_GA_MEASUREMENT_ID : undefined;
+  const nodeEnv = typeof globalThis !== 'undefined' && globalThis.process ? globalThis.process.env : undefined;
+  const nodeId = nodeEnv ? nodeEnv.VITE_GA_MEASUREMENT_ID : undefined;
   const raw = String(viteId || nodeId || '').trim();
   return VALID_GA4_ID_RE.test(raw) ? raw : '';
 };

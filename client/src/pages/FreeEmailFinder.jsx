@@ -25,7 +25,8 @@ import {
     UserCheck,
     Send,
     StopCircle,
-    RotateCw
+    RotateCw,
+    HelpCircle
 } from 'lucide-react';
 
 export default function FreeEmailFinder() {
@@ -55,6 +56,7 @@ export default function FreeEmailFinder() {
                 url: domain,
                 domain,
                 status: 'error',
+                rateLimited: err.response?.status === 429,
                 error: err.response?.data?.error || 'Search failed',
                 emails: { contact: [], editorial: [], advertising: [], support: [], other: [] },
                 all_emails_flat: [],
@@ -74,6 +76,7 @@ export default function FreeEmailFinder() {
 
         const working = appendToExisting ? [...results] : [];
         if (!appendToExisting) setResults([]);
+        let abortedForRateLimit = false;
 
         for (let i = 0; i < domains.length; i++) {
             if (stopRef.current) break;
@@ -97,10 +100,16 @@ export default function FreeEmailFinder() {
                 total: domains.length,
                 scanningUrl: i + 1 < domains.length ? domains[i + 1] : 'Done',
             });
+
+            if (item.rateLimited) {
+                abortedForRateLimit = true;
+                toast.error(item.error || 'Rate limit reached. Please wait a few minutes before retrying.');
+                break;
+            }
         }
 
         setLoading(false);
-        if (!stopRef.current && domains.length > 0) {
+        if (!stopRef.current && !abortedForRateLimit && domains.length > 0) {
             const totalEmails = working.reduce((sum, r) => sum + (r.all_emails_flat?.length || 0), 0);
             if (totalEmails > 0) {
                 toast.success(`Visited ${domains.length} website(s) 1-by-1 and found ${totalEmails} email${totalEmails > 1 ? 's' : ''}!`);
@@ -137,11 +146,16 @@ export default function FreeEmailFinder() {
         runSequentialScan(failed, true);
     };
 
-    const copyToClipboard = (email) => {
-        navigator.clipboard.writeText(email);
-        setCopiedEmail(email);
-        toast.success(`Copied ${email}`);
-        setTimeout(() => setCopiedEmail(null), 2000);
+    const copyToClipboard = async (email) => {
+        try {
+            if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+            await navigator.clipboard.writeText(email);
+            setCopiedEmail(email);
+            toast.success(`Copied ${email}`);
+            setTimeout(() => setCopiedEmail(null), 2000);
+        } catch {
+            toast.error('Clipboard access blocked by browser');
+        }
     };
 
     const allUniqueEmails = useMemo(
@@ -149,12 +163,17 @@ export default function FreeEmailFinder() {
         [results]
     );
 
-    const copyAllEmails = () => {
+    const copyAllEmails = async () => {
         if (!allUniqueEmails.length) return;
-        navigator.clipboard.writeText(allUniqueEmails.join('\n'));
-        setAllCopied(true);
-        toast.success(`Copied all ${allUniqueEmails.length} unique emails!`);
-        setTimeout(() => setAllCopied(false), 2000);
+        try {
+            if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+            await navigator.clipboard.writeText(allUniqueEmails.join('\n'));
+            setAllCopied(true);
+            toast.success(`Copied all ${allUniqueEmails.length} unique emails!`);
+            setTimeout(() => setAllCopied(false), 2000);
+        } catch {
+            toast.error('Clipboard access blocked by browser');
+        }
     };
 
     const exportCSV = () => {

@@ -5,7 +5,7 @@
 export const parseWebsiteList = (rawInput = '', max = 100) => {
     const tokens = String(rawInput || '')
         .split(/[\n,;\t\s]+/)
-        .map((d) => d.trim().replace(/^['"\(\[<]+|['"\)\]>.,;]+$/g, ''))
+        .map((d) => d.trim().replace(/^['"([<]+|['")\]>.,;]+$/g, ''))
         .filter(Boolean);
 
     const seen = new Set();
